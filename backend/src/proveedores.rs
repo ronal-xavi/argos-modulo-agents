@@ -107,6 +107,8 @@ impl Canal {
 }
 #[derive(Deserialize)]
 pub struct Consulta {
+    #[serde(default)]
+    archivadas: bool,
     agente: Agente,
     id: Option<String>,
     workspace: String,
@@ -275,22 +277,19 @@ pub fn externas(c: &Contexto, p: Consulta) -> Result<Value, Error> {
                 }
                 return Ok(json!(mensajes(pares)));
             }
-            let r = canal.rpc(2, "thread/list", json!({"cwd":dir,"limit":100}))?;
+            let r = canal.rpc(
+                2,
+                "thread/list",
+                json!({"cwd":dir,"limit":100,"archived":p.archivadas}),
+            )?;
             for h in items(&r["data"]) {
                 if h["cwd"].as_str() == dir.to_str() {
-                    lista.push(json!({"id":h["id"],"titulo":h["name"].as_str().or(h["preview"].as_str()).unwrap_or("Codex").chars().take(120).collect::<String>(),"fecha":h["updatedAt"]}))
+                    lista.push(json!({"id":h["id"],"titulo":h["name"].as_str().filter(|v|!v.is_empty()).or(h["preview"].as_str()).filter(|v|!v.is_empty()).unwrap_or("Codex").chars().take(120).collect::<String>(),"fecha":h["updatedAt"]}))
                 }
             }
         }
         Agente::Claude => {
-            let clave = dir
-                .to_string_lossy()
-                .chars()
-                .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-                .collect::<String>();
-            let base = PathBuf::from(std::env::var_os("HOME").ok_or_else(|| error("Sin HOME"))?)
-                .join(".claude/projects")
-                .join(clave);
+            let base = proyecto_claude(&dir)?;
             if let Ok(entries) = fs::read_dir(base) {
                 for entry in entries.flatten() {
                     let path = entry.path();
@@ -368,6 +367,7 @@ pub fn importar(c: &Contexto, p: Consulta) -> Result<String, Error> {
                 hilo: Some(id.clone()),
                 mensajes,
                 ocupado: false,
+                archivada: false,
                 pausado: false,
                 fallo: None,
                 opciones: Opciones::default(),
@@ -378,4 +378,166 @@ pub fn importar(c: &Contexto, p: Consulta) -> Result<String, Error> {
         )?
     }
     Ok(id)
+}
+fn proyecto_claude(dir: &Path) -> Result<PathBuf, Error> {
+    let clave = dir
+        .to_string_lossy()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>();
+    let base = PathBuf::from(std::env::var_os("HOME").ok_or_else(|| error("Sin HOME"))?)
+        .join(".claude/projects")
+        .join(clave);
+    Ok(base)
+}
+
+#[derive(Deserialize)]
+pub struct Gestion {
+    #[serde(flatten)]
+    consulta: Consulta,
+    accion: String,
+    local: bool,
+}
+
+fn eliminar_claude(dir: &Path, hilo: &str) -> Result<(), Error> {
+    let base = proyecto_claude(dir)?;
+    let path = base.join(format!("{hilo}.jsonl"));
+    if !path.try_exists().map_err(error)? {
+        let real = dir.canonicalize().map_err(error)?;
+        if real != dir {
+            return eliminar_claude(&real, hilo);
+        }
+        return Ok(());
+    }
+    for p in [base.parent().unwrap(), &base] {
+        if !p.symlink_metadata().map_err(error)?.is_dir() {
+            return Err(error("Directorio de Claude inválido"));
+        }
+    }
+    let meta = path.symlink_metadata().map_err(error)?;
+    if !meta.is_file() || meta.len() > 64_000_000 {
+        return Err(error("No puedo validar el historial de Claude"));
+    }
+    let mut coincide = false;
+    for linea in BufReader::new(fs::File::open(&path).map_err(error)?).lines() {
+        let v: Value = serde_json::from_str(&linea.map_err(error)?)
+            .map_err(|_| error("Registro incompleto de Claude"))?;
+        if matches!(v["type"].as_str(), Some("user" | "assistant")) {
+            if v["sessionId"] != hilo || v["cwd"].as_str() != dir.to_str() {
+                return Err(error("El historial incluye otra sesión o carpeta"));
+            }
+            coincide = true;
+        }
+    }
+    if !coincide
+        || path.metadata().map_err(error)?.modified().map_err(error)?
+            != meta.modified().map_err(error)?
+    {
+        return Err(error("No se pudo confirmar la sesión de Claude"));
+    }
+    fs::remove_file(path).map_err(error)
+}
+
+pub fn gestionar(c: &Contexto, g: Gestion) -> Result<(), Error> {
+    let p = g.consulta;
+    let raiz = ruta(c, &p)?;
+    c.exigir("workspace.write")?;
+    let dir = carpeta(c)?;
+    let id =
+        p.id.as_deref()
+            .ok_or_else(|| error("Falta la conversación"))?;
+    let path = archivo(&dir, id)?;
+    let chats = listar(c, Value::Null)?;
+    let local = if g.local {
+        let chat = chats
+            .iter()
+            .find(|s| s.id == id && s.agente == p.agente && s.padre.is_none())
+            .ok_or_else(|| error("Conversación no disponible"))?;
+        Some(chat)
+    } else {
+        None
+    };
+    let hilo = match &local {
+        Some(s) => s.hilo.clone(),
+        None => Some(id.to_owned()),
+    };
+    let sub = local
+        .as_ref()
+        .map(|s| s.opciones.sub.clone())
+        .unwrap_or_default();
+    let cwd = if sub.is_empty() {
+        raiz
+    } else {
+        herramientas::directorio(&raiz, &sub)?
+    };
+    if !g.local
+        && chats
+            .iter()
+            .any(|s| s.agente == p.agente && s.hilo.as_deref() == Some(id))
+    {
+        return Err(error(
+            "Gestiona esta conversación desde el historial de Agents",
+        ));
+    }
+    let trabajos = ACTIVOS.lock().unwrap();
+    let mut hijos = vec![];
+    for chat in &chats {
+        if chat.padre.as_deref() == Some(id) {
+            hijos.push(archivo(&dir, &chat.id)?);
+        }
+    }
+    if trabajos.contains_key(&path) || hijos.iter().any(|h| trabajos.contains_key(h)) {
+        return Err(error(
+            "Espera a que finalicen la conversación y sus subtareas",
+        ));
+    }
+    if let Some(h) = &hilo {
+        archivo(&dir, h)?;
+    }
+    match (p.agente, g.accion.as_str()) {
+        (Agente::Codex, "archivar" | "restaurar") => {
+            let archivar = g.accion == "archivar";
+            if let Some(h) = hilo {
+                let mut canal = Canal::nuevo(p.agente, &cwd)?;
+                let params = json!({"threadId":h});
+                let info = canal.rpc(2, "thread/read", params.clone())?;
+                let thread = &info["thread"];
+                if thread["id"] != h
+                    || thread["cwd"].as_str().is_none_or(|ruta| {
+                        Path::new(ruta) != cwd && !matches!((fs::canonicalize(ruta),fs::canonicalize(&cwd)), (Ok(a), Ok(b)) if a==b)
+                    })
+                    || thread["status"]["type"] == "active"
+                {
+                    return Err(error("Hilo activo o ajeno a la carpeta seleccionada"));
+                }
+                canal.rpc(
+                    3,
+                    if archivar {
+                        "thread/archive"
+                    } else {
+                        "thread/unarchive"
+                    },
+                    params,
+                )?;
+            }
+            if g.local {
+                let mut chat = leer(&path)?;
+                chat.archivada = archivar;
+                guardar(&path, &chat)?;
+            }
+        }
+        (Agente::Claude, "eliminar") => {
+            if let Some(h) = hilo {
+                eliminar_claude(&cwd, &h)?;
+            }
+            if g.local {
+                for hijo in hijos {
+                    fs::remove_file(hijo).map_err(error)?;
+                }
+                fs::remove_file(path).map_err(error)?;
+            }
+        }
+        _ => return Err(error("Acción de historial no admitida")),
+    }
+    Ok(())
 }

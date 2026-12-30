@@ -49,6 +49,15 @@
       <path d="M12 5v14M5 12h14" />
     </symbol>
     <symbol id="aa-chevD" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></symbol>
+    <symbol id="aa-archivar" viewBox="0 0 24 24">
+      <path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4" />
+    </symbol>
+    <symbol id="aa-restaurar" viewBox="0 0 24 24">
+      <path d="M4 10a8 8 0 1 1 1 7M4 4v6h6M12 8v5l3 2" />
+    </symbol>
+    <symbol id="aa-eliminar" viewBox="0 0 24 24">
+      <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />
+    </symbol>
     <symbol id="aa-chevR" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></symbol>
     <symbol id="aa-x" viewBox="0 0 24 24">
       <path d="M6 6l12 12M18 6L6 18" />
@@ -123,28 +132,46 @@
   <div role="navigation" class="ag-bar" aria-label="Conversaciones abiertas">
     <div class="ag-tabs">
       @for (p of principales(); track p.id) {
-        <div
-          draggable="true"
-          (dragstart)="arrastrar($event, p.id)"
-          (dragover)="$event.preventDefault()"
-          (drop)="soltar($event, p.id)"
-          class="ag-tab"
-          [class.chosen]="grupo() === p.id"
+      <div
+        [draggable]="renombrando() !== p.id"
+        (dragstart)="arrastrar($event, p.id)"
+        (dragover)="$event.preventDefault()"
+        (drop)="soltar($event, p.id)"
+        class="ag-tab"
+        [class.chosen]="grupo() === p.id"
+      >
+        @if (renombrando() === p.id) {
+        <input
+          #campo
+          class="ag-rename"
+          aria-label="Nombre de la sesión"
+          maxlength="42"
+          [value]="titulo(p)"
+          (blur)="acabarNombre(p, campo)"
+          (keydown.enter)="!$any($event).isComposing && campo.blur()"
+          (keydown.escape)="renombrando.set('')"
+        />
+        } @else {
+        <button
+          (dblclick)="editarNombre(p)"
+          (keydown.f2)="editarNombre(p)"
+          (click)="abrir(p)"
+          [title]="titulo(p)"
         >
-          <button (click)="abrir(p)" [title]="titulo(p)">
-            <span [class]="'ag-logo ' + p.agente.toLowerCase()"
-              ><svg aria-hidden="true">
-                <use [attr.href]="'#aa-' + logos[p.agente]" /></svg></span
-            ><span>{{ titulo(p) }}</span
-            ><span class="ag-dot" [class]="color(p)"></span>
-          </button>
-          <button
-            [attr.aria-label]="'Cerrar ' + titulo(p)"
-            (click)="cerrar(p.id)"
-          >
-            <svg aria-hidden="true"><use href="#aa-x" /></svg>
-          </button>
-        </div>
+          <span [class]="'ag-logo ' + p.agente.toLowerCase()"
+            ><svg aria-hidden="true">
+              <use [attr.href]="'#aa-' + logos[p.agente]" /></svg></span
+          ><span>{{ titulo(p) }}</span
+          ><span class="ag-dot" [class]="color(p)"></span>
+        </button>
+        }
+        <button
+          [attr.aria-label]="'Cerrar ' + titulo(p)"
+          (click)="cerrar(p.id)"
+        >
+          <svg aria-hidden="true"><use href="#aa-x" /></svg>
+        </button>
+      </div>
       }
     </div>
     <button
@@ -155,879 +182,764 @@
       <svg aria-hidden="true"><use href="#aa-plus" /></svg>
     </button>
     @if (menu() === "Nueva") {
-      <div class="backdrop" aria-hidden="true" (click)="menu.set('')"></div>
-      <div class="dropdown">
-        <small>Abrir agente</small>
-        @for (a of proveedores; track a) {
-          <button (click)="inicio(); seleccionar(a)">
-            <span [class]="'ag-logo ' + a.toLowerCase()"
-              ><svg aria-hidden="true">
-                <use [attr.href]="'#aa-' + logos[a]" /></svg></span
-            >{{ nombre(a) }}
-          </button>
-        }
-        <button (click)="menu.set(''); api.terminal.abrir({})">
-          <svg aria-hidden="true"><use href="#aa-term" /></svg>Terminal
-        </button>
-      </div>
+    <div class="backdrop" aria-hidden="true" (click)="menu.set('')"></div>
+    <div class="dropdown">
+      <small>Abrir agente</small>
+      @for (a of proveedores; track a) {
+      <button (click)="inicio(); seleccionar(a)">
+        <span [class]="'ag-logo ' + a.toLowerCase()"
+          ><svg aria-hidden="true">
+            <use [attr.href]="'#aa-' + logos[a]" /></svg></span
+        >{{ nombre(a) }}
+      </button>
+      }
+      <button (click)="menu.set(''); api.terminal.abrir({})">
+        <svg aria-hidden="true"><use href="#aa-term" /></svg>Terminal
+      </button>
+    </div>
     }
     <span class="grow"></span>
     @if (actual(); as s) {
-      <button
-        class="ag-quick"
-        title="Consumo"
-        [attr.aria-pressed]="panel() === 'Uso'"
-        (click)="acciones('Uso', s)"
-      >
-        <svg aria-hidden="true"><use href="#aa-mod_diagnostico" /></svg
-        ><span>Consumo</span>
-      </button>
-      <button
-        class="ag-quick"
-        title="Aprobaciones"
-        [attr.aria-pressed]="panel() === 'Aprobaciones'"
-        (click)="acciones('Aprobaciones', s)"
-      >
-        <svg aria-hidden="true"><use href="#aa-lock" /></svg
-        ><span>Aprobaciones</span>
-        @if (solicitudes().length) {
-          <b>{{ solicitudes().length }}</b>
-        }
-      </button>
-      <button
-        class="ag-quick tools-open"
-        title="Herramientas"
-        [attr.aria-pressed]="herramientas.includes(panel())"
-        (click)="
+    <button
+      class="ag-quick"
+      title="Consumo"
+      [attr.aria-pressed]="panel() === 'Uso'"
+      (click)="acciones('Uso', s)"
+    >
+      <svg aria-hidden="true"><use href="#aa-mod_diagnostico" /></svg
+      ><span>Consumo</span>
+    </button>
+    <button
+      class="ag-quick"
+      title="Aprobaciones"
+      [attr.aria-pressed]="panel() === 'Aprobaciones'"
+      (click)="acciones('Aprobaciones', s)"
+    >
+      <svg aria-hidden="true"><use href="#aa-lock" /></svg
+      ><span>Aprobaciones</span>
+      @if (solicitudes().length) {
+      <b>{{ solicitudes().length }}</b>
+      }
+    </button>
+    <button
+      class="ag-quick tools-open"
+      title="Herramientas"
+      [attr.aria-pressed]="herramientas.includes(panel())"
+      (click)="
           herramientas.includes(panel())
             ? panel.set('')
             : mostrar('Actividad', s)
         "
-      >
-        <svg aria-hidden="true"><use href="#aa-mod_utilidades" /></svg
-        ><span>Herramientas</span>
-      </button>
-      <button
-        title="Dividir vista"
-        [disabled]="principales().length < 2 && !laterales().length"
-        [attr.aria-pressed]="!!laterales().length"
-        (click)="split()"
-      >
-        <svg aria-hidden="true"><use href="#aa-split" /></svg>
-      </button>
-      <button
-        title="Detalles de sesión"
-        [attr.aria-pressed]="panel() === 'Detalles'"
-        (click)="acciones('Detalles', s)"
-      >
-        <svg aria-hidden="true"><use href="#aa-ag-right" /></svg>
-      </button>
+    >
+      <svg aria-hidden="true"><use href="#aa-mod_utilidades" /></svg
+      ><span>Herramientas</span>
+    </button>
+    <button
+      title="Dividir vista"
+      [disabled]="principales().length < 2 && !laterales().length"
+      [attr.aria-pressed]="!!laterales().length"
+      (click)="split()"
+    >
+      <svg aria-hidden="true"><use href="#aa-split" /></svg>
+    </button>
+    <button
+      title="Detalles de sesión"
+      [attr.aria-pressed]="panel() === 'Detalles'"
+      (click)="acciones('Detalles', s)"
+    >
+      <svg aria-hidden="true"><use href="#aa-ag-right" /></svg>
+    </button>
     }
   </div>
   @if (error()) {
-    <div role="alert">
-      {{ error() }} <button (click)="error.set('')">Cerrar</button>
-    </div>
-  }
-  @if (!ws()) {
-    <p class="center">Selecciona un workspace para abrir Agents.</p>
+  <div role="alert">
+    {{ error() }} <button (click)="error.set('')">Cerrar</button>
+  </div>
+  } @if (!ws()) {
+  <p class="center">Selecciona un workspace para abrir Agents.</p>
   } @else if (cargando()) {
-    <p class="center">Abriendo conversaciones…</p>
+  <p class="center">Abriendo conversaciones…</p>
   } @else if (actual(); as s) {
-    <div class="body ag-body" [class.filas]="filas()">
-      <section class="pane ag-pane">
-        @if (equipo().length) {
-          <div class="ag-subrow team">
-            <svg aria-hidden="true"><use href="#aa-branch" /></svg>
-            @for (p of principales(); track p.id) {
-              @if (p.id === grupo()) {
-                <button [attr.aria-pressed]="!s.padre" (click)="abrir(p)">
-                  <span [class]="'ag-logo ' + p.agente.toLowerCase()"
-                    ><svg aria-hidden="true">
-                      <use [attr.href]="'#aa-' + logos[p.agente]" /></svg></span
-                  >Orquestador
-                </button>
-              }
+  <div class="body ag-body" [class.filas]="filas()">
+    <section class="pane ag-pane">
+      @if (equipo().length) {
+      <div class="ag-subrow team">
+        <svg aria-hidden="true"><use href="#aa-branch" /></svg>
+        @for (p of principales(); track p.id) { @if (p.id === grupo()) {
+        <button [attr.aria-pressed]="!s.padre" (click)="abrir(p)">
+          <span [class]="'ag-logo ' + p.agente.toLowerCase()"
+            ><svg aria-hidden="true">
+              <use [attr.href]="'#aa-' + logos[p.agente]" /></svg></span
+          >Orquestador
+        </button>
+        } }
+        <div class="ag-subtabs">
+          @for (h of equipo(); track h.id) { @if (renombrando() === h.id) {
+          <input
+            #campo
+            class="ag-rename"
+            aria-label="Nombre de la sesión"
+            maxlength="42"
+            [value]="titulo(h)"
+            (blur)="acabarNombre(h, campo)"
+            (keydown.enter)="!$any($event).isComposing && campo.blur()"
+            (keydown.escape)="renombrando.set('')"
+          />
+          } @else {
+          <button
+            (dblclick)="editarNombre(h)"
+            (keydown.f2)="editarNombre(h)"
+            [attr.aria-pressed]="h.id === s.id"
+            [title]="titulo(h)"
+            (click)="abrir(h)"
+          >
+            <span [class]="'ag-logo ' + h.agente.toLowerCase()"
+              ><svg aria-hidden="true">
+                <use [attr.href]="'#aa-' + logos[h.agente]" /></svg></span
+            ><span>{{ titulo(h) }}</span>
+            @if (h.mensajes.length && !h.fallo && !h.ocupado) {
+            <svg aria-hidden="true"><use href="#aa-ok_circulo" /></svg>
+            } @else {
+            <span class="ag-dot" [class]="color(h)"></span>
             }
-            <div class="ag-subtabs">
-              @for (h of equipo(); track h.id) {
-                <button
-                  [attr.aria-pressed]="h.id === s.id"
-                  [title]="titulo(h)"
-                  (click)="abrir(h)"
-                >
-                  <span [class]="'ag-logo ' + h.agente.toLowerCase()"
-                    ><svg aria-hidden="true">
-                      <use [attr.href]="'#aa-' + logos[h.agente]" /></svg></span
-                  ><span>{{ titulo(h) }}</span>
-                  @if (h.mensajes.length && !h.fallo && !h.ocupado) {
-                    <svg aria-hidden="true"><use href="#aa-ok_circulo" /></svg>
-                  } @else {
-                    <span class="ag-dot" [class]="color(h)"></span>
-                  }
-                </button>
-              }
-            </div>
-            <span class="grow"></span>
-            @if (!s.padre) {
-              <details class="delegate">
-                <summary>
-                  <svg aria-hidden="true"><use href="#aa-plus" /></svg> Delegar
-                </summary>
-                <div class="menu">
-                  @for (a of proveedores; track a) {
-                    <button (click)="crear(a, s.id)">
-                      <span [class]="'ag-logo ' + a.toLowerCase()"
-                        ><svg aria-hidden="true">
-                          <use [attr.href]="'#aa-' + logos[a]" /></svg></span
-                      >{{ nombre(a) }}
-                    </button>
-                  }
-                </div>
-              </details>
+          </button>
+          } }
+        </div>
+        <span class="grow"></span>
+        @if (!s.padre) {
+        <details class="delegate">
+          <summary>
+            <svg aria-hidden="true"><use href="#aa-plus" /></svg> Delegar
+          </summary>
+          <div class="menu">
+            @for (a of proveedores; track a) {
+            <button (click)="crear(a, s.id)">
+              <span [class]="'ag-logo ' + a.toLowerCase()"
+                ><svg aria-hidden="true">
+                  <use [attr.href]="'#aa-' + logos[a]" /></svg></span
+              >{{ nombre(a) }}
+            </button>
             }
           </div>
+        </details>
         }
-        <div class="ag-row ag-top">
-          <span [class]="'ag-logo ' + s.agente.toLowerCase()"
-            ><svg aria-hidden="true">
-              <use [attr.href]="'#aa-' + logos[s.agente]" /></svg></span
-          ><b>{{ nombre(s.agente) }}</b
-          ><small>{{ s.padre ? "Agente delegado" : "Orquestador" }}</small>
-          <span class="ag-status" [class]="color(s)"
-            ><span class="ag-dot"></span>{{ estadoChat(s) }}</span
-          >
-          <span class="grow"></span>
-          @if (!equipo().length && s.mensajes.length) {
-            <details class="delegate">
-              <summary>
-                <svg aria-hidden="true"><use href="#aa-plus" /></svg> Delegar
-              </summary>
-              <div class="menu">
-                @for (a of proveedores; track a) {
-                  <button (click)="crear(a, s.id)">
-                    <span [class]="'ag-logo ' + a.toLowerCase()"
-                      ><svg aria-hidden="true">
-                        <use [attr.href]="'#aa-' + logos[a]" /></svg></span
-                    >{{ nombre(a) }}
-                  </button>
-                }
-              </div>
-            </details>
-          }
-          <button
-            class="layout"
-            title="Distribución de paneles"
-            (click)="acciones('Paneles', s)"
-          >
-            <svg aria-hidden="true"><use href="#aa-tabla" /></svg>
-          </button>
-          @if (s.ocupado) {
-            <button (click)="pausa(s)">
-              @if (s.pausado) {
-                <svg aria-hidden="true"><use href="#aa-play" /></svg> Reanudar
-              } @else {
-                <svg aria-hidden="true"><use href="#aa-ag-pause" /></svg> Pausar
-              }
+      </div>
+      }
+      <div class="ag-row ag-top">
+        <span [class]="'ag-logo ' + s.agente.toLowerCase()"
+          ><svg aria-hidden="true">
+            <use [attr.href]="'#aa-' + logos[s.agente]" /></svg></span
+        ><b>{{ nombre(s.agente) }}</b
+        ><small>{{ s.padre ? "Agente delegado" : "Orquestador" }}</small>
+        <span class="ag-status" [class]="color(s)"
+          ><span class="ag-dot"></span>{{ estadoChat(s) }}</span
+        >
+        <span class="grow"></span>
+        @if (!equipo().length && s.mensajes.length) {
+        <details class="delegate">
+          <summary>
+            <svg aria-hidden="true"><use href="#aa-plus" /></svg> Delegar
+          </summary>
+          <div class="menu">
+            @for (a of proveedores; track a) {
+            <button (click)="crear(a, s.id)">
+              <span [class]="'ag-logo ' + a.toLowerCase()"
+                ><svg aria-hidden="true">
+                  <use [attr.href]="'#aa-' + logos[a]" /></svg></span
+              >{{ nombre(a) }}
             </button>
-          }
-        </div>
-        @if (estadoChat(s) === "Espera permiso") {
-          <button class="ag-wait" (click)="mostrar('Aprobaciones', s)">
-            <svg aria-hidden="true"><use href="#aa-lock" /></svg> Solicitud de
-            permiso pendiente
-            <svg aria-hidden="true"><use href="#aa-chevR" /></svg>
-          </button>
+            }
+          </div>
+        </details>
         }
-        <div class="stream ag-stream">
-          <div class="ag-inner">
-            @if (!s.mensajes.length) {
-              <div class="intro">
-                <span class="mark" [class.claude]="s.agente === 'Claude'">{{
-                  iconos[s.agente]
-                }}</span>
-                <h2>
-                  {{
-                    s.padre
-                      ? "¿Qué tarea quieres delegar?"
-                      : "¿En qué trabajamos?"
-                  }}
-                </h2>
-                <p>{{ ws()?.nombre }} · {{ s.agente }} · {{ op(s).modo }}</p>
-                @if (s.padre) {
-                  <p>
-                    La subtarea recibirá únicamente la instrucción que escribas.
-                  </p>
-                } @else {
-                  <button
-                    class="hint"
-                    (click)="
+        <button
+          class="layout"
+          title="Distribución de paneles"
+          (click)="acciones('Paneles', s)"
+        >
+          <svg aria-hidden="true"><use href="#aa-tabla" /></svg>
+        </button>
+        @if (s.ocupado) {
+        <button (click)="pausa(s)">
+          @if (s.pausado) {
+          <svg aria-hidden="true"><use href="#aa-play" /></svg> Reanudar } @else
+          { <svg aria-hidden="true"><use href="#aa-ag-pause" /></svg> Pausar }
+        </button>
+        }
+      </div>
+      @if (estadoChat(s) === "Espera permiso") {
+      <button class="ag-wait" (click)="mostrar('Aprobaciones', s)">
+        <svg aria-hidden="true"><use href="#aa-lock" /></svg> Solicitud de
+        permiso pendiente
+        <svg aria-hidden="true"><use href="#aa-chevR" /></svg>
+      </button>
+      }
+      <div class="stream ag-stream">
+        <div class="ag-inner">
+          @if (!s.mensajes.length) {
+          <div class="intro">
+            <span class="mark" [class.claude]="s.agente === 'Claude'"
+              >{{ iconos[s.agente] }}</span
+            >
+            <h2>
+              {{ s.padre ? "¿Qué tarea quieres delegar?" : "¿En qué trabajamos?"
+              }}
+            </h2>
+            <p>{{ ws()?.nombre }} · {{ s.agente }} · {{ op(s).modo }}</p>
+            @if (s.padre) {
+            <p>La subtarea recibirá únicamente la instrucción que escribas.</p>
+            } @else {
+            <button
+              class="hint"
+              (click)="
                       notas[s.id] =
                         'Revisa la estructura de este workspace y resume los puntos de entrada.'
                     "
-                  >
-                    Explorar el proyecto ↗
-                  </button>
-                }
-              </div>
+            >
+              Explorar el proyecto ↗
+            </button>
             }
-            @for (m of s.mensajes; track $index) {
-              @if ($even) {
-                <div class="ag-user">{{ m }}</div>
-              } @else if (m) {
-                <div class="ag-row ag-author">
-                  <span [class]="'ag-logo ' + s.agente.toLowerCase()"
-                    ><svg aria-hidden="true">
-                      <use [attr.href]="'#aa-' + logos[s.agente]" /></svg></span
-                  ><b>{{ nombre(s.agente) }}</b
-                  ><small>{{ s.modelo || "Modelo de la CLI" }}</small>
-                </div>
-                <div class="ag-message">
-                  @for (parte of m.split("```"); track $index) {
-                    @if ($odd) {
-                      <pre class="code">{{ parte }}</pre>
-                    } @else {
-                      <span>{{ parte }}</span>
-                    }
-                  }
-                </div>
-              } @else {
-                <small>Turno sin respuesta</small>
-              }
-              @for (archivo of s.imagenes?.[$index]; track archivo) {
-                <ag-imagen [idChat]="s.id" [nombre]="archivo" />
-              }
-            }
-            @if (s.imagenes?.['galeria']; as anteriores) {
-              <small>Imágenes de la conversación</small>
-              @for (archivo of anteriores; track archivo) {
-                <ag-imagen [idChat]="s.id" [nombre]="archivo" />
-              }
-            }
-            @if (!s.padre && equipo().length) {
-              <div class="ag-results-box">
-                <div class="ag-row">
-                  <b>Tareas delegadas</b><span class="grow"></span
-                  ><small
-                    >{{ entregas(equipo()) }} de {{ equipo().length }} informes
-                    recibidos</small
-                  >
-                </div>
-                @for (h of equipo(); track h.id) {
-                  <button (click)="abrir(h)">
-                    <span [class]="'ag-logo ' + h.agente.toLowerCase()"
-                      ><svg aria-hidden="true">
-                        <use
-                          [attr.href]="'#aa-' + logos[h.agente]"
-                        /></svg></span
-                    ><span
-                      ><b
-                        >{{ nombre(h.agente) }} ·
-                        {{ titulo(h).slice(0, 35) }}</b
-                      ><small>{{
-                        (h.ocupado
-                          ? h.mensajes[0]
-                          : h.fallo || h.mensajes.at(-1) || "Pendiente"
-                        ).slice(0, 160)
-                      }}</small></span
-                    >
-                    <span class="ag-status" [class]="color(h)">{{
-                      h.ocupado || h.fallo || !h.mensajes.length
-                        ? estadoChat(h)
-                        : aprobados[h.id] === h.mensajes.length
-                          ? "Aprobado"
-                          : "Por revisar"
-                    }}</span><svg aria-hidden="true">
-                      <use href="#aa-chevR" />
-                    </svg>
-                  </button>
-                  @if (
-                    !h.ocupado &&
-                    !h.fallo &&
-                    h.mensajes.length &&
-                    aprobados[h.id] !== h.mensajes.length
-                  ) {
-                    <div class="ag-review ag-row">
-                      <button
-                        (click)="
+          </div>
+          } @for (m of s.mensajes; track $index) { @if ($even) {
+          <div class="ag-user">{{ m }}</div>
+          } @else if (m) {
+          <div class="ag-row ag-author">
+            <span [class]="'ag-logo ' + s.agente.toLowerCase()"
+              ><svg aria-hidden="true">
+                <use [attr.href]="'#aa-' + logos[s.agente]" /></svg></span
+            ><b>{{ nombre(s.agente) }}</b
+            ><small>{{ s.modelo || "Modelo de la CLI" }}</small>
+          </div>
+          <div class="ag-message">
+            @for (parte of m.split("```"); track $index) { @if ($odd) {
+            <pre class="code">{{ parte }}</pre>
+            } @else {
+            <span>{{ parte }}</span>
+            } }
+          </div>
+          } @else {
+          <small>Turno sin respuesta</small>
+          } @for (archivo of s.imagenes?.[$index]; track archivo) {
+          <ag-imagen [idChat]="s.id" [nombre]="archivo" />
+          } } @if (s.imagenes?.['galeria']; as anteriores) {
+          <small>Imágenes de la conversación</small>
+          @for (archivo of anteriores; track archivo) {
+          <ag-imagen [idChat]="s.id" [nombre]="archivo" />
+          } } @if (!s.padre && equipo().length) {
+          <div class="ag-results-box">
+            <div class="ag-row">
+              <b>Tareas delegadas</b><span class="grow"></span
+              ><small
+                >{{ entregas(equipo()) }} de {{ equipo().length }} informes
+                recibidos</small
+              >
+            </div>
+            @for (h of equipo(); track h.id) {
+            <button (click)="abrir(h)">
+              <span [class]="'ag-logo ' + h.agente.toLowerCase()"
+                ><svg aria-hidden="true">
+                  <use [attr.href]="'#aa-' + logos[h.agente]" /></svg></span
+              ><span
+                ><b>{{ nombre(h.agente) }} · {{ titulo(h).slice(0, 35) }}</b
+                ><small
+                  >{{ (h.ocupado ? h.mensajes[0] : h.fallo || h.mensajes.at(-1)
+                  || "Pendiente" ).slice(0, 160) }}</small
+                ></span
+              >
+              <span class="ag-status" [class]="color(h)"
+                >{{ h.ocupado || h.fallo || !h.mensajes.length ? estadoChat(h) :
+                aprobados[h.id] === h.mensajes.length ? "Aprobado" : "Por
+                revisar" }}</span
+              ><svg aria-hidden="true">
+                <use href="#aa-chevR" />
+              </svg>
+            </button>
+            @if ( !h.ocupado && !h.fallo && h.mensajes.length && aprobados[h.id]
+            !== h.mensajes.length ) {
+            <div class="ag-review ag-row">
+              <button
+                (click)="
                           abrir(h);
                           insertar(
                             h,
                             'Revisa tu entrega y corrige lo siguiente…'
                           )
                         "
-                      >
-                        Pedir cambios</button
-                      ><button (click)="aprobar(h)">
-                        <svg aria-hidden="true"><use href="#aa-check" /></svg>
-                        Aprobar informe
-                      </button>
-                    </div>
-                  }
-                }
-              </div>
-            }
-            @if (s.actividad?.length) {
-              <details>
-                <summary>
-                  <svg aria-hidden="true"><use href="#aa-chevR" /></svg
-                  ><svg aria-hidden="true"><use href="#aa-term" /></svg>
-                  Actividad · {{ s.actividad?.length }} operaciones
-                </summary>
-                @for (p of s.actividad; track $index) {
-                  <div>{{ p }}</div>
-                }
-              </details>
-            }
-            @if (s.ocupado) {
-              @if (avances()[s.id]) {
-                <div class="ag-message">{{ avances()[s.id] }}</div>
-              }
-              <p>
-                <i></i>
-                {{ vivos()[s.id]?.at(-1) || s.agente + " está trabajando…" }}
-              </p>
-            }
-            @if (s.fallo) {
-              <p role="alert">{{ s.fallo }}</p>
-              <button
-                class="hint"
-                (click)="notas[s.id] = s.mensajes.at(-2) || ''"
               >
-                Recuperar instrucción
+                Pedir cambios</button
+              ><button (click)="aprobar(h)">
+                <svg aria-hidden="true"><use href="#aa-check" /></svg>
+                Aprobar informe
               </button>
+            </div>
+            } }
+          </div>
+          } @if (s.actividad?.length) {
+          <details>
+            <summary>
+              <svg aria-hidden="true"><use href="#aa-chevR" /></svg
+              ><svg aria-hidden="true"><use href="#aa-term" /></svg>
+              Actividad · {{ s.actividad?.length }} operaciones
+            </summary>
+            @for (p of s.actividad; track $index) {
+            <div>{{ p }}</div>
             }
-            @if (s.padre && !s.ocupado && s.mensajes.at(-1)) {
-              <button class="hint" (click)="revisar(s)">
-                Llevar resultado al borrador del orquestador ↗
-              </button>
-            }
-            @if (propuesta(s).length > 0 && propuesta(s).length <= 4) {
-              <button
-                class="hint"
-                [disabled]="lotes.has(s.id)"
-                (click)="lote(s, propuesta(s))"
-              >
-                Ejecutar y sintetizar {{ propuesta(s).length }} tareas
-              </button>
-            }
-            @if (lotes.get(s.id); as loteActivo) {
-              <p>Esperando {{ loteActivo.pendientes.size }} entregas…</p>
-              <button (click)="lotes.delete(s.id)">
-                Desactivar síntesis automática
-              </button>
-            }
-            @for (l of propuesta(s); track $index) {
-              <button class="proposal" (click)="delegar(s, l)">
-                ↳ Ejecutar {{ l.slice(9) }}
-              </button>
-            }
-            @if (s.padre && !s.ocupado && s.mensajes.at(-1)) {
-              <div class="review">
-                <button
-                  (click)="
+          </details>
+          } @if (s.ocupado) { @if (avances()[s.id]) {
+          <div class="ag-message">{{ avances()[s.id] }}</div>
+          }
+          <p>
+            <i></i>
+            {{ vivos()[s.id]?.at(-1) || s.agente + " está trabajando…" }}
+          </p>
+          } @if (s.fallo) {
+          <p role="alert">{{ s.fallo }}</p>
+          <button class="hint" (click)="notas[s.id] = s.mensajes.at(-2) || ''">
+            Recuperar instrucción
+          </button>
+          } @if (s.padre && !s.ocupado && s.mensajes.at(-1)) {
+          <button class="hint" (click)="revisar(s)">
+            Llevar resultado al borrador del orquestador ↗
+          </button>
+          } @if (propuesta(s).length > 0 && propuesta(s).length <= 4) {
+          <button
+            class="hint"
+            [disabled]="lotes.has(s.id)"
+            (click)="lote(s, propuesta(s))"
+          >
+            Ejecutar y sintetizar {{ propuesta(s).length }} tareas
+          </button>
+          } @if (lotes.get(s.id); as loteActivo) {
+          <p>Esperando {{ loteActivo.pendientes.size }} entregas…</p>
+          <button (click)="lotes.delete(s.id)">
+            Desactivar síntesis automática
+          </button>
+          } @for (l of propuesta(s); track $index) {
+          <button class="proposal" (click)="delegar(s, l)">
+            ↳ Ejecutar {{ l.slice(9) }}
+          </button>
+          } @if (s.padre && !s.ocupado && s.mensajes.at(-1)) {
+          <div class="review">
+            <button
+              (click)="
                     insertar(s, 'Revisa tu entrega y corrige lo siguiente…')
                   "
-                >
-                  Pedir cambios</button
-                ><button (click)="entregar(s)">Enviar al orquestador ↗</button>
-              </div>
-            }
+            >
+              Pedir cambios</button
+            ><button (click)="entregar(s)">Enviar al orquestador ↗</button>
           </div>
+          }
         </div>
+      </div>
 
-        <div
-          class="ag-compose composer"
-          (dragover)="$event.preventDefault()"
-          (drop)="
+      <div
+        class="ag-compose composer"
+        (dragover)="$event.preventDefault()"
+        (drop)="
             $event.preventDefault();
             adjuntar(s, $event.dataTransfer?.files || null)
           "
-        >
-          @if (menu() && menu() !== "Nueva") {
-            <div class="backdrop" aria-hidden="true" (click)="menu.set('')"></div>
-            <div class="popup" (keydown.escape)="menu.set('')">
-              <div class="sectiontitle">
-                {{ menu() }} <button (click)="menu.set('')">×</button>
-              </div>
-              @switch (menu()) {
-                @case ("Modelo") {
-                  @if (s.agente === "Gemini") {
-                    <p>
-                      Usa el modelo predeterminado o escribe su identificador.
-                    </p>
-                  }
-                  <button [class.chosen]="!modelo(s)" (click)="elegir(s, '')">
-                    Predeterminado de la CLI
-                  </button>
-                  @for (m of datos()[s.agente]?.modelos; track m.id) {
-                    <button
-                      [class.chosen]="modelo(s) === m.id"
-                      (click)="elegir(s, m.id)"
-                    >
-                      {{ m.nombre || m.id }}
-                      @if (modelo(s) === m.id) {
-                        <small>✓</small>
-                      }
-                    </button>
-                  }
-                  <div class="row">
-                    <input
-                      (input)="error.set('')"
-                      #manual
-                      placeholder="Otro identificador"
-                      aria-label="Otro modelo"
-                      (keydown.enter)="elegir(s, manual.value.trim())"
-                    /><button
-                      [disabled]="!manual.value.trim()"
-                      (click)="elegir(s, manual.value.trim())"
-                    >
-                      Usar
-                    </button>
-                  </div>
-                  <button (click)="consultar(s.agente, true)">
-                    {{ estado()[s.agente] || "↻ Actualizar modelos" }}
-                  </button>
-                }
-                @case ("Esfuerzo") {
-                  <button (click)="op(s).esfuerzo = ''; menu.set('')">
-                    Predeterminado
-                  </button>
-                  @for (v of motor(s)?.esfuerzos; track v) {
-                    <button
-                      [class.chosen]="op(s).esfuerzo === v"
-                      (click)="op(s).esfuerzo = v; menu.set('')"
-                    >
-                      {{ etiquetas[v] || v }}
-                    </button>
-                  } @empty {
-                    <p>El proveedor no informó niveles para este modelo.</p>
-                  }
-                }
-                @case ("Modo") {
-                  @for (m of modos; track m) {
-                    <button
-                      [class.chosen]="op(s).modo === m"
-                      (click)="op(s).modo = m; menu.set('')"
-                    >
-                      {{ m
-                      }}<small>{{
-                        m === "Implementar" ? "Escritura" : "Lectura"
-                      }}</small>
-                    </button>
-                  }
-                }
-                @case ("Comandos") {
-                  @for (cmd of comandos(s); track cmd) {
-                    <button
-                      (click)="
+      >
+        @if (menu() && menu() !== "Nueva") {
+        <div class="backdrop" aria-hidden="true" (click)="menu.set('')"></div>
+        <div class="popup" (keydown.escape)="menu.set('')">
+          <div class="sectiontitle">
+            {{ menu() }} <button (click)="menu.set('')">×</button>
+          </div>
+          @switch (menu()) { @case ("Modelo") { @if (s.agente === "Gemini") {
+          <p>Usa el modelo predeterminado o escribe su identificador.</p>
+          }
+          <button [class.chosen]="!modelo(s)" (click)="elegir(s, '')">
+            Predeterminado de la CLI
+          </button>
+          @for (m of datos()[s.agente]?.modelos; track m.id) {
+          <button [class.chosen]="modelo(s) === m.id" (click)="elegir(s, m.id)">
+            {{ m.nombre || m.id }} @if (modelo(s) === m.id) {
+            <small>✓</small>
+            }
+          </button>
+          }
+          <div class="row">
+            <input
+              (input)="error.set('')"
+              #manual
+              placeholder="Otro identificador"
+              aria-label="Otro modelo"
+              (keydown.enter)="elegir(s, manual.value.trim())"
+            /><button
+              [disabled]="!manual.value.trim()"
+              (click)="elegir(s, manual.value.trim())"
+            >
+              Usar
+            </button>
+          </div>
+          <button (click)="consultar(s.agente, true)">
+            {{ estado()[s.agente] || "↻ Actualizar modelos" }}
+          </button>
+          } @case ("Esfuerzo") {
+          <button (click)="op(s).esfuerzo = ''; menu.set('')">
+            Predeterminado
+          </button>
+          @for (v of motor(s)?.esfuerzos; track v) {
+          <button
+            [class.chosen]="op(s).esfuerzo === v"
+            (click)="op(s).esfuerzo = v; menu.set('')"
+          >
+            {{ etiquetas[v] || v }}
+          </button>
+          } @empty {
+          <p>El proveedor no informó niveles para este modelo.</p>
+          } } @case ("Modo") { @for (m of modos; track m) {
+          <button
+            [class.chosen]="op(s).modo === m"
+            (click)="op(s).modo = m; menu.set('')"
+          >
+            {{ m }}<small
+              >{{ m === "Implementar" ? "Escritura" : "Lectura" }}</small
+            >
+          </button>
+          } } @case ("Comandos") { @for (cmd of comandos(s); track cmd) {
+          <button
+            (click)="
                         notas[s.id] = cmd;
                         menu.set('');
                         cmd.endsWith(' ') ? input.focus() : enviar(s)
                       "
-                    >
-                      {{ cmd }}
-                    </button>
-                  }
-                  @for (n of datos()[s.agente]?.comandos; track $index) {
-                    @if (("/" + n).startsWith(notas[s.id] || "/")) {
-                      <button
-                        (click)="
+          >
+            {{ cmd }}
+          </button>
+          } @for (n of datos()[s.agente]?.comandos; track $index) { @if (("/" +
+          n).startsWith(notas[s.id] || "/")) {
+          <button
+            (click)="
                           notas[s.id] = '/' + n + ' ';
                           menu.set('');
                           input.focus()
                         "
-                      >
-                        /{{ n }}<small>Claude Code</small>
-                      </button>
-                    }
-                  }
-                  @for (r of recursos(); track r.ruta) {
-                    @if (("/" + r.nombre).startsWith(notas[s.id] || "/")) {
-                      <button
-                        (click)="
+          >
+            /{{ n }}<small>Claude Code</small>
+          </button>
+          } } @for (r of recursos(); track r.ruta) { @if (("/" +
+          r.nombre).startsWith(notas[s.id] || "/")) {
+          <button
+            (click)="
                           insertar(
                             s,
                             'Usa ' + r.ruta + ' para la siguiente tarea. '
                           )
                         "
-                      >
-                        /{{ r.nombre }}<small>{{ r.tipo }}</small>
-                      </button>
-                    }
-                  }
-                }
-              }
-            </div>
-          }
-
-          @if (imagenes()[s.id]; as src) {
-            <div class="row">
-              <img [src]="src" alt="Captura adjunta" height="54" /><button
-                (click)="quitarImagen(s)"
-              >
-                Quitar imagen ×
-              </button>
-            </div>
-          }
-          <textarea
-            (paste)="pegar(s, $event)"
-            #input
-            rows="2"
-            aria-label="Instrucción"
-            [placeholder]="
+          >
+            /{{ r.nombre }}<small>{{ r.tipo }}</small>
+          </button>
+          } } } }
+        </div>
+        } @if (imagenes()[s.id]; as src) {
+        <div class="row">
+          <img [src]="src" alt="Captura adjunta" height="54" /><button
+            (click)="quitarImagen(s)"
+          >
+            Quitar imagen ×
+          </button>
+        </div>
+        }
+        <textarea
+          (paste)="pegar(s, $event)"
+          #input
+          rows="2"
+          aria-label="Instrucción"
+          [placeholder]="
               !s.padre && s.mensajes.length
                 ? 'Escribe una instrucción, / para comandos o @ para delegar…'
                 : 'Escribe una instrucción para ' + nombre(s.agente) + '…'
             "
-            [value]="notas[s.id] || ''"
-            (input)="escribir(s, $any($event.target).value)"
-            (keydown)="tecla($event, s)"
-          ></textarea>
+          [value]="notas[s.id] || ''"
+          (input)="escribir(s, $any($event.target).value)"
+          (keydown)="tecla($event, s)"
+        ></textarea>
 
-          <div class="ax-options">
-            <button title="Comandos" (click)="alternar('Comandos')">/</button>
-            <button (click)="alternar('Modo')">
-              <svg aria-hidden="true"><use href="#aa-codigo" /></svg
-              >{{ op(s).modo
-              }}<svg aria-hidden="true"><use href="#aa-chevD" /></svg>
-            </button>
-            @if (!externo(s.agente)) {
-              <button aria-label="Esfuerzo" (click)="alternar('Esfuerzo')">
-                Esfuerzo ·
-                {{ etiquetas[op(s).esfuerzo] || op(s).esfuerzo || "Auto"
-                }}<svg aria-hidden="true"><use href="#aa-chevD" /></svg>
-              </button>
-            }
-            <span class="grow"></span>
-            <button (click)="mostrar('Cola', s)">
-              <svg aria-hidden="true"><use href="#aa-mod_logs" /></svg>Cola
-              @if (cola[s.id]?.length) {
-                · {{ cola[s.id].length }}
-              }
-            </button>
-          </div>
-          <div class="ag-row bottom">
-            <input
-              hidden
-              #file
-              type="file"
-              multiple
-              (change)="adjuntar(s, file.files); file.value = ''"
-            />
+        <div class="ax-options">
+          <button title="Comandos" (click)="alternar('Comandos')">/</button>
+          <button (click)="alternar('Modo')">
+            <svg aria-hidden="true"><use href="#aa-codigo" /></svg>{{ op(s).modo
+            }}<svg aria-hidden="true"><use href="#aa-chevD" /></svg>
+          </button>
+          @if (!externo(s.agente)) {
+          <button aria-label="Esfuerzo" (click)="alternar('Esfuerzo')">
+            Esfuerzo · {{ etiquetas[op(s).esfuerzo] || op(s).esfuerzo || "Auto"
+            }}<svg aria-hidden="true"><use href="#aa-chevD" /></svg>
+          </button>
+          }
+          <span class="grow"></span>
+          <button (click)="mostrar('Cola', s)">
+            <svg aria-hidden="true"><use href="#aa-mod_logs" /></svg>Cola @if
+            (cola[s.id]?.length) { · {{ cola[s.id].length }} }
+          </button>
+        </div>
+        <div class="ag-row bottom">
+          <input
+            hidden
+            #file
+            type="file"
+            multiple
+            (change)="adjuntar(s, file.files); file.value = ''"
+          />
 
-            <button aria-label="Adjuntar" (click)="file.click()">
-              <svg aria-hidden="true"><use href="#aa-ag-clip" /></svg>
+          <button aria-label="Adjuntar" (click)="file.click()">
+            <svg aria-hidden="true"><use href="#aa-ag-clip" /></svg>
+          </button>
+          <button
+            class="ag-model model"
+            aria-label="Modelo"
+            (click)="alternar('Modelo')"
+          >
+            <span>Modelo</span
+            ><b>{{ motor(s)?.nombre || modelo(s) || "CLI" }}</b
+            ><svg aria-hidden="true"><use href="#aa-chevD" /></svg>
+          </button>
+          <span class="grow"></span>
+          <button class="ag-saldo" (click)="mostrar('Uso', s)">
+            @if (datos()[s.agente]?.cuotas?.length) { Queda · } @for (q of
+            datos()[s.agente]?.cuotas; track q.minutos) { @if (!$first) { · } {{
+            q.minutos === 300 ? "5 h" : q.minutos === 10080 ? "Semana" :
+            ventana(q.minutos) }}
+            <b [title]="'Renueva ' + fecha(q.reinicio)">{{ 100 - q.usado }}%</b>
+            } @empty { {{ estado()[s.agente] || "Sin cuota informada" }} }
+          </button>
+          <small title="La CLI puede enviar datos y consumir cuota"
+            >{{ op(s).mcp ? "MCP" : "CLI local" }}</small
+          >
+          @if (s.ocupado) {
+          <button [disabled]="!notas[s.id]?.trim()" (click)="encolar(s)">
+            Encolar</button
+          ><button class="primary send" aria-label="Detener" (click)="parar(s)">
+            ■
+          </button>
+          } @else {
+          <button
+            class="primary send"
+            aria-label="Enviar"
+            [disabled]="!notas[s.id]?.trim() || pendientes.has(s.id)"
+            (click)="enviar(s)"
+          >
+            <svg aria-hidden="true"><use href="#aa-flecha_arriba" /></svg>
+          </button>
+          }
+        </div>
+      </div>
+    </section>
+    @for (l of laterales(); track l.id) {
+    <section
+      class="pane side ag-pane"
+      (dragover)="$event.preventDefault()"
+      (drop)="soltar($event, l.id, l.id === segundo() ? 2 : 3)"
+    >
+      <div class="team ag-top ag-row">
+        <strong>{{ l.agente }} · {{ titulo(l).slice(0, 22) }}</strong
+        ><button (click)="abrir(l); dividir(s.id, l.id === segundo() ? 2 : 3)">
+          Enfocar</button
+        ><button (click)="dividir('', l.id === segundo() ? 2 : 3)">×</button>
+      </div>
+      <div class="stream">
+        <div class="column">
+          @for (m of l.mensajes; track $index) {
+          <div class="ag-message" [class.user]="$even">{{ m }}</div>
+          @for (archivo of l.imagenes?.[$index]; track archivo) {
+          <ag-imagen [idChat]="l.id" [nombre]="archivo" />
+          } } @if (l.imagenes?.['galeria']; as anteriores) {
+          <small>Imágenes de la conversación</small>
+          @for (archivo of anteriores; track archivo) {
+          <ag-imagen [idChat]="l.id" [nombre]="archivo" />
+          } } @if (l.ocupado) {
+          <p>En curso…</p>
+          }
+        </div>
+      </div>
+      <div class="row">
+        <textarea
+          rows="2"
+          [value]="notas[l.id] || ''"
+          (input)="notas[l.id] = $any($event.target).value"
+          (keydown)="tecla($event, l)"
+          placeholder="Instrucción"
+        ></textarea
+        ><button (click)="l.ocupado ? encolar(l) : enviar(l)">
+          {{ l.ocupado ? "Encolar" : "↑" }}
+        </button>
+      </div>
+    </section>
+    } @if (panel()) {
+    <div role="complementary" class="ag-info">
+      <div class="ag-row ag-title sectiontitle">
+        <svg><use [attr.href]="'#aa-' + (tools[panel()] || 'tabla')" /></svg
+        ><b>{{ panel() === "Uso" ? "Consumo" : panel() }}</b
+        ><span class="grow"></span
+        ><button (click)="panel.set('')">
+          <svg aria-hidden="true"><use href="#aa-x" /></svg>
+        </button>
+      </div>
+      @if (herramientas.includes(panel())) {
+      <div class="ax-tabs">
+        @for (t of herramientas; track t) {
+        <button [attr.aria-pressed]="panel() === t" (click)="mostrar(t, s)">
+          <svg><use [attr.href]="'#aa-' + tools[t]" /></svg>{{ t }}
+        </button>
+        }
+      </div>
+      }
+      <div class="ag-content ag-block">
+        @switch (panel()) { @case ("Aprobaciones") { @for (sol of solicitudes();
+        track sol.id) {
+        <div class="ax-card">
+          <b>Solicitud de permiso</b><span>{{ sol.texto }}</span>
+          <div class="row">
+            <button (click)="decidir(sol.id, false)">Denegar</button
+            ><button class="primary" (click)="decidir(sol.id, true)">
+              Permitir una vez
             </button>
-            <button
-              class="ag-model model"
-              aria-label="Modelo"
-              (click)="alternar('Modelo')"
-            >
-              <span>Modelo</span
-              ><b>{{ motor(s)?.nombre || modelo(s) || "CLI" }}</b
-              ><svg aria-hidden="true"><use href="#aa-chevD" /></svg>
-            </button>
-            <span class="grow"></span>
-            <button class="ag-saldo" (click)="mostrar('Uso', s)">
-              @if (datos()[s.agente]?.cuotas?.length) {
-                Queda ·
-              }
-              @for (q of datos()[s.agente]?.cuotas; track q.minutos) {
-                @if (!$first) {
-                  ·
-                }
-                {{
-                  q.minutos === 300
-                    ? "5 h"
-                    : q.minutos === 10080
-                      ? "Semana"
-                      : ventana(q.minutos)
-                }}
-                <b [title]="'Renueva ' + fecha(q.reinicio)"
-                  >{{ 100 - q.usado }}%</b
-                >
-              } @empty {
-                {{ estado()[s.agente] || "Sin cuota informada" }}
-              }
-            </button>
-            <small title="La CLI puede enviar datos y consumir cuota">{{
-              op(s).mcp ? "MCP" : "CLI local"
-            }}</small>
-            @if (s.ocupado) {
-              <button [disabled]="!notas[s.id]?.trim()" (click)="encolar(s)">
-                Encolar</button
-              ><button
-                class="primary send"
-                aria-label="Detener"
-                (click)="parar(s)"
-              >
-                ■
-              </button>
-            } @else {
-              <button
-                class="primary send"
-                aria-label="Enviar"
-                [disabled]="!notas[s.id]?.trim() || pendientes.has(s.id)"
-                (click)="enviar(s)"
-              >
-                <svg aria-hidden="true"><use href="#aa-flecha_arriba" /></svg>
-              </button>
-            }
           </div>
         </div>
-      </section>
-      @for (l of laterales(); track l.id) {
-        <section
-          class="pane side ag-pane"
-          (dragover)="$event.preventDefault()"
-          (drop)="soltar($event, l.id, l.id === segundo() ? 2 : 3)"
-        >
-          <div class="team ag-top ag-row">
-            <strong>{{ l.agente }} · {{ titulo(l).slice(0, 22) }}</strong
-            ><button
-              (click)="abrir(l); dividir(s.id, l.id === segundo() ? 2 : 3)"
-            >
-              Enfocar</button
-            ><button (click)="dividir('', l.id === segundo() ? 2 : 3)">
-              ×
-            </button>
+        } @empty {
+        <p>Sin solicitudes pendientes.</p>
+        }
+        <button (click)="mostrar('Permisos', s)">Configurar permisos</button>
+        } @case ("Detalles") {
+        <b>{{ titulo(s) }}</b><small>{{ op(s).sub || ws()?.nombre }}</small>
+        <button (click)="terminal(s)" [disabled]="s.ocupado">
+          <svg aria-hidden="true"><use href="#aa-term" /></svg> Terminal
+        </button>
+        @for (t of otros; track t) {
+        <button (click)="mostrar(t, s)">
+          {{ t }}<svg aria-hidden="true"><use href="#aa-chevR" /></svg>
+        </button>
+        } } @case ("Actividad") {
+        <b>Historial de ejecución</b>
+        <div class="ax-line">
+          <div>
+            <small>Inicio</small>{{ s.mensajes[0] || "En espera de una
+            instrucción" }}
           </div>
-          <div class="stream">
-            <div class="column">
-              @for (m of l.mensajes; track $index) {
-                <div class="ag-message" [class.user]="$even">{{ m }}</div>
-                @for (archivo of l.imagenes?.[$index]; track archivo) {
-                  <ag-imagen [idChat]="l.id" [nombre]="archivo" />
-                }
-              }
-              @if (l.imagenes?.['galeria']; as anteriores) {
-                <small>Imágenes de la conversación</small>
-                @for (archivo of anteriores; track archivo) {
-                  <ag-imagen [idChat]="l.id" [nombre]="archivo" />
-                }
-              }
-              @if (l.ocupado) {
-                <p>En curso…</p>
-              }
-            </div>
+          @if (op(s).sub) {
+          <div><small>Contexto</small>{{ op(s).sub }}</div>
+          } @for ( p of s.ocupado ? vivos()[s.id] : s.actividad; track $index )
+          {
+          <div><small>Operación</small>{{ p }}</div>
+          } @for (h of equipo(); track h.id) {
+          <div>
+            <small>{{ nombre(h.agente) }}</small>{{ titulo(h) }} · {{
+            estadoChat(h) }}
           </div>
-          <div class="row">
-            <textarea
-              rows="2"
-              [value]="notas[l.id] || ''"
-              (input)="notas[l.id] = $any($event.target).value"
-              (keydown)="tecla($event, l)"
-              placeholder="Instrucción"
-            ></textarea
-            ><button (click)="l.ocupado ? encolar(l) : enviar(l)">
-              {{ l.ocupado ? "Encolar" : "↑" }}
-            </button>
-          </div>
-        </section>
-      }
-      @if (panel()) {
-        <div role="complementary" class="ag-info">
-          <div class="ag-row ag-title sectiontitle">
-            <svg><use [attr.href]="'#aa-' + (tools[panel()] || 'tabla')" /></svg
-            ><b>{{ panel() === "Uso" ? "Consumo" : panel() }}</b
-            ><span class="grow"></span
-            ><button (click)="panel.set('')">
-              <svg aria-hidden="true"><use href="#aa-x" /></svg>
-            </button>
-          </div>
-          @if (herramientas.includes(panel())) {
-            <div class="ax-tabs">
-              @for (t of herramientas; track t) {
-                <button
-                  [attr.aria-pressed]="panel() === t"
-                  (click)="mostrar(t, s)"
-                >
-                  <svg><use [attr.href]="'#aa-' + tools[t]" /></svg>{{ t }}
-                </button>
-              }
-            </div>
           }
-          <div class="ag-content ag-block">
-            @switch (panel()) {
-              @case ("Aprobaciones") {
-                @for (sol of solicitudes(); track sol.id) {
-                  <div class="ax-card">
-                    <b>Solicitud de permiso</b><span>{{ sol.texto }}</span>
-                    <div class="row">
-                      <button (click)="decidir(sol.id, false)">Denegar</button
-                      ><button class="primary" (click)="decidir(sol.id, true)">
-                        Permitir una vez
-                      </button>
-                    </div>
-                  </div>
-                } @empty {
-                  <p>Sin solicitudes pendientes.</p>
-                }
-                <button (click)="mostrar('Permisos', s)">
-                  Configurar permisos
-                </button>
-              }
-              @case ("Detalles") {
-                <b>{{ titulo(s) }}</b><small>{{
-                  op(s).sub || ws()?.nombre
-                }}</small>
-                <button (click)="terminal(s)" [disabled]="s.ocupado">
-                  <svg aria-hidden="true"><use href="#aa-term" /></svg> Terminal
-                </button>
-                @for (t of otros; track t) {
-                  <button (click)="mostrar(t, s)">
-                    {{ t
-                    }}<svg aria-hidden="true"><use href="#aa-chevR" /></svg>
-                  </button>
-                }
-              }
-              @case ("Actividad") {
-                <b>Historial de ejecución</b>
-                <div class="ax-line">
-                  <div>
-                    <small>Inicio</small
-                    >{{ s.mensajes[0] || "En espera de una instrucción" }}
-                  </div>
-                  @if (op(s).sub) {
-                    <div><small>Contexto</small>{{ op(s).sub }}</div>
-                  }
-                  @for (
-                    p of s.ocupado ? vivos()[s.id] : s.actividad;
-                    track $index
-                  ) {
-                    <div><small>Operación</small>{{ p }}</div>
-                  }
-                  @for (h of equipo(); track h.id) {
-                    <div>
-                      <small>{{ nombre(h.agente) }}</small>{{ titulo(h) }} ·
-                      {{ estadoChat(h) }}
-                    </div>
-                  }
-                  <div><small>Estado</small>{{ estadoChat(s) }}</div>
-                </div>
-              }
-              @case ("Cambios") {
-                <button (click)="mostrar('Cambios', s)">
-                  ↻ Actualizar repositorio
-                </button>
-                <p>
-                  Diff local frente a HEAD, incluidos cambios previos de otros
-                  autores.
-                </p>
-                <pre>@for(l of dif().split('\n');track $index){<div [class.add]="l.startsWith('+')" [class.del]="l.startsWith('-')">{{l}}</div>}</pre>
-              }
-              @case ("Cola") {
-                <p>
-                  Los mensajes en espera se envían en orden al terminar un turno
-                  exitoso. Un error pausa la cola.
-                </p>
-                <button (click)="encolar(s)" [disabled]="!notas[s.id]?.trim()">
-                  ＋ Encolar borrador
-                </button>
-                @for (t of cola[s.id]; track $index) {
-                  <div class="step">
-                    {{ t }}
-                    <div class="row">
-                      <button
-                        [disabled]="$first"
-                        (click)="
+          <div><small>Estado</small>{{ estadoChat(s) }}</div>
+        </div>
+        } @case ("Cambios") {
+        <button (click)="mostrar('Cambios', s)">
+          ↻ Actualizar repositorio
+        </button>
+        <p>
+          Diff local frente a HEAD, incluidos cambios previos de otros autores.
+        </p>
+        <pre>@for(l of dif().split('\n');track $index){<div [class.add]="l.startsWith('+')" [class.del]="l.startsWith('-')">{{l}}</div>}</pre>
+        } @case ("Cola") {
+        <p>
+          Los mensajes en espera se envían en orden al terminar un turno
+          exitoso. Un error pausa la cola.
+        </p>
+        <button (click)="encolar(s)" [disabled]="!notas[s.id]?.trim()">
+          ＋ Encolar borrador
+        </button>
+        @for (t of cola[s.id]; track $index) {
+        <div class="step">
+          {{ t }}
+          <div class="row">
+            <button
+              [disabled]="$first"
+              (click)="
                           cola[s.id].splice(
                             $index - 1,
                             0,
                             cola[s.id].splice($index, 1)[0]
                           )
                         "
-                      >
-                        ↑</button
-                      ><button (click)="cola[s.id].splice($index, 1)">
-                        Quitar
-                      </button>
-                    </div>
-                  </div>
-                }
-                <button
-                  [disabled]="
+            >
+              ↑</button
+            ><button (click)="cola[s.id].splice($index, 1)">Quitar</button>
+          </div>
+        </div>
+        }
+        <button
+          [disabled]="
                     s.ocupado || !!notas[s.id]?.trim() || !cola[s.id]?.length
                   "
-                  (click)="ejecutarCola(s)"
-                >
-                  Continuar cola
-                </button>
-              }
-              @case ("Prompts") {
-                <input #name placeholder="Nombre de la plantilla" /><textarea
-                  rows="5"
-                  #prompt
-                  placeholder="Instrucciones"
-                ></textarea>
-                <button
-                  (click)="
+          (click)="ejecutarCola(s)"
+        >
+          Continuar cola
+        </button>
+        } @case ("Prompts") {
+        <input #name placeholder="Nombre de la plantilla" /><textarea
+          rows="5"
+          #prompt
+          placeholder="Instrucciones"
+        ></textarea>
+        <button
+          (click)="
                     guardarPrompt(name.value, prompt.value);
                     name.value = '';
                     prompt.value = ''
                   "
-                >
-                  Guardar plantilla
-                </button>
-                @for (p of prompts; track $index) {
-                  <div class="step">
-                    {{ p.titulo }}
-                    <div class="row">
-                      <button (click)="usar(s, p)">Insertar</button
-                      ><button
-                        (click)="name.value = p.titulo; prompt.value = p.texto"
-                      >
-                        Editar</button
-                      ><button (click)="prompts.splice($index, 1); recordar()">
-                        Quitar
-                      </button>
-                    </div>
-                  </div>
-                }
-              }
-              @case ("Skills") {
-                <button (click)="editarSkill(s.agente)">
-                  ＋ Crear SKILL.md · {{ s.agente }}
-                </button>
-                @if (editor(); as ed) {
-                  <textarea
-                    rows="10"
-                    [value]="ed.contenido"
-                    (input)="ed.contenido = $any($event.target).value"
-                  ></textarea>
-                  <div class="row">
-                    <button (click)="editor.set(null)">Cancelar</button
-                    ><button (click)="guardarSkill()">Guardar</button>
-                  </div>
-                }
-                <button (click)="leerRecursos()">↻ Actualizar</button>
-                <p>
-                  Inserta una referencia al archivo en el borrador. Revisa su
-                  origen antes de enviarla.
-                </p>
-                @for (r of recursos(); track r.ruta) {
-                  @if (!r.tipo.startsWith("Agente")) {
-                    @if (
-                      r.origen === "Workspace" &&
-                      (r.tipo === "Skill" || r.tipo === "Claude")
-                    ) {
-                      <button
-                        class="edit"
-                        (click)="
+        >
+          Guardar plantilla
+        </button>
+        @for (p of prompts; track $index) {
+        <div class="step">
+          {{ p.titulo }}
+          <div class="row">
+            <button (click)="usar(s, p)">Insertar</button
+            ><button (click)="name.value = p.titulo; prompt.value = p.texto">
+              Editar</button
+            ><button (click)="prompts.splice($index, 1); recordar()">
+              Quitar
+            </button>
+          </div>
+        </div>
+        } } @case ("Skills") {
+        <button (click)="editarSkill(s.agente)">
+          ＋ Crear SKILL.md · {{ s.agente }}
+        </button>
+        @if (editor(); as ed) {
+        <textarea
+          rows="10"
+          [value]="ed.contenido"
+          (input)="ed.contenido = $any($event.target).value"
+        ></textarea>
+        <div class="row">
+          <button (click)="editor.set(null)">Cancelar</button
+          ><button (click)="guardarSkill()">Guardar</button>
+        </div>
+        }
+        <button (click)="leerRecursos()">↻ Actualizar</button>
+        <p>
+          Inserta una referencia al archivo en el borrador. Revisa su origen
+          antes de enviarla.
+        </p>
+        @for (r of recursos(); track r.ruta) { @if
+        (!r.tipo.startsWith("Agente")) { @if ( r.origen === "Workspace" &&
+        (r.tipo === "Skill" || r.tipo === "Claude") ) {
+        <button
+          class="edit"
+          (click)="
                           editarSkill(
                             r.tipo === 'Claude' ? 'Claude' : 'Codex',
                             r.nombre
                           )
                         "
-                      >
-                        Editar
-                      </button>
-                    }
-                    <button
-                      class="resource"
-                      [title]="r.ruta"
-                      (click)="
+        >
+          Editar
+        </button>
+        }
+        <button
+          class="resource"
+          [title]="r.ruta"
+          (click)="
                         insertar(
                           s,
                           'Lee y aplica las instrucciones de ' +
@@ -1035,339 +947,327 @@
                             ' para esta tarea. '
                         )
                       "
-                    >
-                      {{ r.nombre }}<small>{{ r.origen }}</small>
-                    </button>
-                  }
-                }
-              }
-              @case ("Agentes") {
-                @if (s.agente === "Claude") {
-                  <button (click)="op(s).agente = ''">
-                    Agente predeterminado
-                  </button>
-                  @for (a of datos().Claude?.agentes; track a) {
-                    <button
-                      [class.chosen]="op(s).agente === a"
-                      (click)="op(s).agente = a"
-                    >
-                      {{ a }}
-                    </button>
-                  }
-                }
-                @for (r of recursos(); track r.ruta) {
-                  @if (r.tipo.startsWith("Agente")) {
-                    <button
-                      (click)="
+        >
+          {{ r.nombre }}<small>{{ r.origen }}</small>
+        </button>
+        } } } @case ("Agentes") { @if (s.agente === "Claude") {
+        <button (click)="op(s).agente = ''">Agente predeterminado</button>
+        @for (a of datos().Claude?.agentes; track a) {
+        <button [class.chosen]="op(s).agente === a" (click)="op(s).agente = a">
+          {{ a }}
+        </button>
+        } } @for (r of recursos(); track r.ruta) { @if
+        (r.tipo.startsWith("Agente")) {
+        <button
+          (click)="
                         insertar(
                           s,
                           'Usa las instrucciones del agente en ' + r.ruta
                         )
                       "
-                    >
-                      {{ r.nombre }}
-                    </button>
-                  }
-                }
-                <p>Roles del workspace y de tu perfil local.</p>
-              }
-              @case ("MCP") {
-                @if (externo(s.agente)) {
-                  <p>
-                    Este proveedor administra sus herramientas en la CLI local.
-                  </p>
-                } @else {
-                  <p>
-                    Usar la configuración de la CLI puede habilitar herramientas
-                    externas y enviarles datos.
-                  </p>
-                  <button
-                    [class.chosen]="op(s).mcp"
-                    (click)="op(s).mcp = !op(s).mcp"
-                  >
-                    {{ op(s).mcp ? "Desactivar" : "Habilitar" }} MCP para
-                    {{ s.agente }}
-                  </button>
-                  @if (s.agente === "Codex") {
-                    <p>Servidores habilitados en Codex</p>
-                    @for (n of servidores(); track n) {
-                      <div class="step">{{ n }}</div>
-                    } @empty {
-                      <p>Sin servidores detectados</p>
-                    }
-                  }
-                }
-              }
-              @case ("Uso") {
-                <p>
-                  Cambiar de proveedor abre otra conversación con tu borrador.
-                  El historial queda en la original.
-                </p>
-                <div class="providers">
-                  @for (a of proveedores; track a) {
-                    <button
-                      [disabled]="a === s.agente"
-                      (click)="cambiarProveedor(s, a)"
-                    >
-                      {{ a }}
-                    </button>
-                  }
-                </div>
-                <strong
-                  >{{ s.agente }} ·
-                  {{ datos()[s.agente]?.cuenta || "Cuenta local" }}</strong
-                >
-                @for (q of datos()[s.agente]?.cuotas; track q.minutos) {
-                  <p>
-                    {{ ventana(q.minutos) }} · {{ q.usado }}% usado ·
-                    {{ 100 - q.usado }}% libre
-                  </p>
-                  <progress max="100" [value]="q.usado"></progress
-                  ><small>Renueva {{ fecha(q.reinicio) }}</small>
-                } @empty {
-                  <p>El proveedor no ha informado las cuotas.</p>
-                }
-                @if (s.uso) {
-                  <p>
-                    Último turno · {{ s.uso.input_tokens }} tokens de entrada ·
-                    {{ s.uso.output_tokens }} de salida
-                  </p>
-                }
-                <button (click)="consultar(s.agente, true)">
-                  {{ estado()[s.agente] || "↻ Actualizar" }}
-                </button>
-              }
-              @case ("Avisos") {
-                <button (click)="alertas = !alertas; recordar()">
-                  {{ alertas ? "Silenciar" : "Activar" }} avisos
-                </button>
-                @for (m of avisos(); track $index) {
-                  <div class="step">{{ m }}</div>
-                } @empty {
-                  <p>Sin avisos en esta sesión.</p>
-                }
-              }
-              @case ("Paneles") {
-                <button (click)="filas.set(!filas()); recordar()">
-                  {{ filas() ? "Organizar en columnas" : "Organizar en filas" }}
-                </button>
-                <button (click)="dividir('', 2); dividir('', 3)">
-                  Una columna
-                </button>
-                <p>Elige conversaciones para las columnas 2 y 3.</p>
-                @for (h of chats(); track h.id) {
-                  @if (h.id !== s.id) {
-                    <div class="row">
-                      <strong>{{ titulo(h).slice(0, 22) }}</strong><button
-                        [class.chosen]="segundo() === h.id"
-                        (click)="dividir(h.id, 2)"
-                      >
-                        2</button
-                      ><button
-                        [class.chosen]="tercero() === h.id"
-                        (click)="dividir(h.id, 3)"
-                      >
-                        3
-                      </button>
-                    </div>
-                  }
-                }
-              }
-              @case ("Equipo") {
-                <input
-                  #alias
-                  [value]="titulo(s)"
-                  placeholder="Nombre de sesión"
-                /><button
-                  (click)="nombres[s.id] = alias.value.trim(); recordar()"
-                >
-                  Renombrar
-                </button>
-                <p>
-                  Rol reutilizable · {{ s.agente }} ·
-                  {{ modelo(s) || "Predeterminado" }}
-                </p>
-                <input #rol placeholder="Nombre del rol" /><textarea
-                  #tarea
-                  rows="3"
-                  placeholder="Instrucciones del rol"
-                ></textarea>
-                <button (click)="guardarRol(s, rol.value, tarea.value)">
-                  Guardar con modelo y esfuerzo
-                </button>
-                @for (r of roles; track r.nombre) {
-                  <div class="row">
-                    <button
-                      [disabled]="!!s.padre || !s.mensajes.length"
-                      (click)="usarRol(s, $index)"
-                    >
-                      ↳ {{ r.nombre }} · {{ r.agente }}</button
-                    ><button (click)="roles.splice($index, 1); recordar()">
-                      ×
-                    </button>
-                  </div>
-                }
-                @if (!s.padre) {
-                  <button
-                    [class.chosen]="op(s).coordinar"
-                    (click)="op(s).coordinar = !op(s).coordinar"
-                  >
-                    {{ op(s).coordinar ? "Desactivar" : "Activar" }} propuestas
-                    de delegación
-                  </button>
-                  <p>
-                    Para coordinar varias subtareas, revisa las propuestas y
-                    elige ejecutar y sintetizar. Se admiten hasta cuatro por
-                    lote.
-                  </p>
-                  <p>
-                    Usa @claude o @codex seguido de la tarea para delegar desde
-                    el orquestador.
-                  </p>
-                }
-                @for (p of principales(); track p.id) {
-                  @if (p.id === grupo()) {
-                    <button (click)="abrir(p)">
-                      Orquestador · {{ p.agente }}
-                    </button>
-                  }
-                }
-                @for (h of equipo(); track h.id) {
-                  <button class="resource" (click)="abrir(h)">
-                    ↳ {{ titulo(h)
-                    }}<small>{{
-                      h.ocupado ? "En curso" : h.fallo ? "Error" : "Lista"
-                    }}</small>
-                  </button>
-                }
-              }
-              @case ("Permisos") {
-                <p>
-                  El modo Implementar solicita aprobación para cada turno. El
-                  proveedor recibe el contenido que incluyas.
-                </p>
-                @for (m of modos; track m) {
-                  <button
-                    [class.chosen]="op(s).modo === m"
-                    (click)="op(s).modo = m"
-                  >
-                    {{ m }}
-                  </button>
-                }
-                <p>Directorio relativo al workspace</p>
-                <input
-                  [disabled]="!!s.mensajes.length"
-                  [value]="op(s).sub"
-                  (input)="op(s).sub = $any($event.target).value"
-                  placeholder="Raíz del workspace"
-                />
-                <button [disabled]="!!s.mensajes.length" (click)="aislar(s)">
-                  Crear worktree aislado
-                </button>
-              }
-            }
-          </div>
-          <small class="ax-foot">CLI local · {{ ws()?.nombre }}</small>
+        >
+          {{ r.nombre }}
+        </button>
+        } }
+        <p>Roles del workspace y de tu perfil local.</p>
+        } @case ("MCP") { @if (externo(s.agente)) {
+        <p>Este proveedor administra sus herramientas en la CLI local.</p>
+        } @else {
+        <p>
+          Usar la configuración de la CLI puede habilitar herramientas externas
+          y enviarles datos.
+        </p>
+        <button [class.chosen]="op(s).mcp" (click)="op(s).mcp = !op(s).mcp">
+          {{ op(s).mcp ? "Desactivar" : "Habilitar" }} MCP para {{ s.agente }}
+        </button>
+        @if (s.agente === "Codex") {
+        <p>Servidores habilitados en Codex</p>
+        @for (n of servidores(); track n) {
+        <div class="step">{{ n }}</div>
+        } @empty {
+        <p>Sin servidores detectados</p>
+        } } } } @case ("Uso") {
+        <p>
+          Cambiar de proveedor abre otra conversación con tu borrador. El
+          historial queda en la original.
+        </p>
+        <div class="providers">
+          @for (a of proveedores; track a) {
+          <button [disabled]="a === s.agente" (click)="cambiarProveedor(s, a)">
+            {{ a }}
+          </button>
+          }
         </div>
-      }
+        <strong
+          >{{ s.agente }} · {{ datos()[s.agente]?.cuenta || "Cuenta local"
+          }}</strong
+        >
+        @for (q of datos()[s.agente]?.cuotas; track q.minutos) {
+        <p>
+          {{ ventana(q.minutos) }} · {{ q.usado }}% usado · {{ 100 - q.usado }}%
+          libre
+        </p>
+        <progress max="100" [value]="q.usado"></progress
+        ><small>Renueva {{ fecha(q.reinicio) }}</small>
+        } @empty {
+        <p>El proveedor no ha informado las cuotas.</p>
+        } @if (s.uso) {
+        <p>
+          Último turno · {{ s.uso.input_tokens }} tokens de entrada · {{
+          s.uso.output_tokens }} de salida
+        </p>
+        }
+        <button (click)="consultar(s.agente, true)">
+          {{ estado()[s.agente] || "↻ Actualizar" }}
+        </button>
+        } @case ("Avisos") {
+        <button (click)="alertas = !alertas; recordar()">
+          {{ alertas ? "Silenciar" : "Activar" }} avisos
+        </button>
+        @for (m of avisos(); track $index) {
+        <div class="step">{{ m }}</div>
+        } @empty {
+        <p>Sin avisos en esta sesión.</p>
+        } } @case ("Paneles") {
+        <button (click)="filas.set(!filas()); recordar()">
+          {{ filas() ? "Organizar en columnas" : "Organizar en filas" }}
+        </button>
+        <button (click)="dividir('', 2); dividir('', 3)">Una columna</button>
+        <p>Elige conversaciones para las columnas 2 y 3.</p>
+        @for (h of chats(); track h.id) { @if (h.id !== s.id && !h.archivada &&
+        (!h.padre || !estaArchivada(h.padre))) {
+        <div class="row">
+          <strong>{{ titulo(h).slice(0, 22) }}</strong
+          ><button
+            [class.chosen]="segundo() === h.id"
+            (click)="dividir(h.id, 2)"
+          >
+            2</button
+          ><button
+            [class.chosen]="tercero() === h.id"
+            (click)="dividir(h.id, 3)"
+          >
+            3
+          </button>
+        </div>
+        } } } @case ("Equipo") {
+        <input
+          #alias
+          [value]="titulo(s)"
+          placeholder="Nombre de sesión"
+        /><button (click)="nombrar(s, alias.value)">Renombrar</button>
+        <p>
+          Rol reutilizable · {{ s.agente }} · {{ modelo(s) || "Predeterminado"
+          }}
+        </p>
+        <input #rol placeholder="Nombre del rol" /><textarea
+          #tarea
+          rows="3"
+          placeholder="Instrucciones del rol"
+        ></textarea>
+        <button (click)="guardarRol(s, rol.value, tarea.value)">
+          Guardar con modelo y esfuerzo
+        </button>
+        @for (r of roles; track r.nombre) {
+        <div class="row">
+          <button
+            [disabled]="!!s.padre || !s.mensajes.length"
+            (click)="usarRol(s, $index)"
+          >
+            ↳ {{ r.nombre }} · {{ r.agente }}</button
+          ><button (click)="roles.splice($index, 1); recordar()">×</button>
+        </div>
+        } @if (!s.padre) {
+        <button
+          [class.chosen]="op(s).coordinar"
+          (click)="op(s).coordinar = !op(s).coordinar"
+        >
+          {{ op(s).coordinar ? "Desactivar" : "Activar" }} propuestas de
+          delegación
+        </button>
+        <p>
+          Para coordinar varias subtareas, revisa las propuestas y elige
+          ejecutar y sintetizar. Se admiten hasta cuatro por lote.
+        </p>
+        <p>
+          Usa @claude o @codex seguido de la tarea para delegar desde el
+          orquestador.
+        </p>
+        } @for (p of principales(); track p.id) { @if (p.id === grupo()) {
+        <button (click)="abrir(p)">Orquestador · {{ p.agente }}</button>
+        } } @for (h of equipo(); track h.id) {
+        <button class="resource" (click)="abrir(h)">
+          ↳ {{ titulo(h) }}<small
+            >{{ h.ocupado ? "En curso" : h.fallo ? "Error" : "Lista" }}</small
+          >
+        </button>
+        } } @case ("Permisos") {
+        <p>
+          El modo Implementar solicita aprobación para cada turno. El proveedor
+          recibe el contenido que incluyas.
+        </p>
+        @for (m of modos; track m) {
+        <button [class.chosen]="op(s).modo === m" (click)="op(s).modo = m">
+          {{ m }}
+        </button>
+        }
+        <p>Directorio relativo al workspace</p>
+        <input
+          [disabled]="!!s.mensajes.length"
+          [value]="op(s).sub"
+          (input)="op(s).sub = $any($event.target).value"
+          placeholder="Raíz del workspace"
+        />
+        <button [disabled]="!!s.mensajes.length" (click)="aislar(s)">
+          Crear worktree aislado
+        </button>
+        } }
+      </div>
+      <small class="ax-foot">CLI local · {{ ws()?.nombre }}</small>
     </div>
+    }
+  </div>
   } @else {
-    <div class="ag-pane ag-history">
-      <div class="ag-library">
-        <div class="ag-row ag-library-head">
-          <span [class]="'ag-logo ' + proveedor().toLowerCase()"
-            ><svg><use [attr.href]="'#aa-' + logos[proveedor()]" /></svg
-          ></span>
-          <div>
-            <b>{{ nombre(proveedor()) }}</b><small
-              ><svg><use href="#aa-dir" /></svg>{{ ws()?.nombre }}</small
-            >
-          </div>
-          <span class="grow"></span>
-          <details class="pick">
-            <summary class="ag-model">
-              <span>Modelo</span
-              ><b>{{ predeterminado[proveedor()] || "CLI" }}</b
-              ><svg><use href="#aa-chevD" /></svg>
-            </summary>
-            <div class="menu">
-              <button
-                (click)="
+  <div class="ag-pane ag-history">
+    <div class="ag-library">
+      <div class="ag-row ag-library-head">
+        <span [class]="'ag-logo ' + proveedor().toLowerCase()"
+          ><svg><use [attr.href]="'#aa-' + logos[proveedor()]" /></svg
+        ></span>
+        <div>
+          <b>{{ nombre(proveedor()) }}</b
+          ><small
+            ><svg><use href="#aa-dir" /></svg>{{ ws()?.nombre }}</small
+          >
+        </div>
+        <span class="grow"></span>
+        <details class="pick">
+          <summary class="ag-model">
+            <span>Modelo</span><b>{{ predeterminado[proveedor()] || "CLI" }}</b
+            ><svg><use href="#aa-chevD" /></svg>
+          </summary>
+          <div class="menu">
+            <button
+              (click)="
                   predeterminado[proveedor()] = '';
                   $any($event.target).closest('details').open = false
                 "
-              >
-                Predeterminado de la CLI
-              </button>
-              @for (m of datos()[proveedor()]?.modelos; track m.id) {
-                <button
-                  (click)="
+            >
+              Predeterminado de la CLI
+            </button>
+            @for (m of datos()[proveedor()]?.modelos; track m.id) {
+            <button
+              (click)="
                     predeterminado[proveedor()] = m.id;
                     $any($event.target).closest('details').open = false
                   "
-                >
-                  {{ m.nombre || m.id }}
-                </button>
-              }
-            </div>
-          </details>
-          <button class="primary new" (click)="nueva()">
-            <svg><use href="#aa-plus" /></svg>Nueva conversación
-          </button>
-        </div>
-        <label class="ag-buscar"
-          ><svg><use href="#aa-search" /></svg
-          ><input
-            type="search"
-            (keydown.enter)="historial()[0] && abrir(historial()[0])"
-            aria-label="Buscar conversaciones"
-            placeholder="Buscar conversaciones…"
-            [value]="filtro()"
-            (input)="filtro.set($any($event.target).value)"
-        /></label>
-        <div class="ag-row">
-          <b>Conversaciones</b><span class="grow"></span
-          ><small>Historial del workspace</small>
-        </div>
-        @for (p of historial(); track p.id) {
-          <button class="item ag-entry" (click)="abrir(p)">
-            <svg><use href="#aa-term" /></svg
-            ><span
-              ><b>{{ titulo(p) }}</b
-              ><small>{{ p.mensajes[0] }}</small></span
-            ><small>{{ p.modelo || p.agente }}</small
-            ><small>{{ estadoChat(p) }}</small
-            ><svg><use href="#aa-chevR" /></svg>
-          </button>
-        } @empty {
-          <p>
-            {{
-              filtro()
-                ? "Sin coincidencias."
-                : "Aún no hay conversaciones con " +
-                  nombre(proveedor()) +
-                  " en Agents."
-            }}
-          </p>
-        }
-        @if (!externo(proveedor())) {
-          <button (click)="historialCli(proveedor())">
-            Actualizar historial de la CLI
-          </button>
-        }
-        <p>{{ origen() }}</p>
-        @for (h of externas(); track h.id) {
-          @if (h.titulo.toLowerCase().includes(filtro().toLowerCase())) {
-            <button class="item ag-entry" (click)="importar(proveedor(), h.id)">
-              <svg><use href="#aa-term" /></svg
-              ><span
-                ><b>{{ h.titulo }}</b></span
-              ><small>{{ nombre(proveedor()) }}</small
-              ><small>Reanudar</small><svg><use href="#aa-chevR" /></svg>
+            >
+              {{ m.nombre || m.id }}
             </button>
-          }
+            }
+          </div>
+        </details>
+        <button class="primary new" (click)="nueva()">
+          <svg><use href="#aa-plus" /></svg>Nueva conversación
+        </button>
+      </div>
+      <label class="ag-buscar"
+        ><svg><use href="#aa-search" /></svg
+        ><input
+          type="search"
+          (keydown.enter)="!archivadas() && historial()[0] && abrir(historial()[0])"
+          aria-label="Buscar conversaciones"
+          placeholder="Buscar conversaciones…"
+          [value]="filtro()"
+          (input)="filtro.set($any($event.target).value)"
+      /></label>
+      <div class="ag-row">
+        @if (proveedor() === "Codex") {
+        <div class="hist-filtro" role="group" aria-label="Conversaciones">
+          <button
+            [attr.aria-pressed]="!archivadas()"
+            (click)="cambiarHistorial(false)"
+          >
+            Activas
+          </button>
+          <button
+            [attr.aria-pressed]="archivadas()"
+            (click)="cambiarHistorial(true)"
+          >
+            Archivadas
+          </button>
+        </div>
+        } @else { <b>Conversaciones</b> } <span class="grow"></span
+        ><small>Historial del workspace</small>
+      </div>
+      @for (p of historial(); track p.id) {
+      <div class="hist-fila">
+        <button
+          class="item ag-entry"
+          [disabled]="gestionando()"
+          (click)="archivadas() ? gestionar(p.id, titulo(p), p) : abrir(p)"
+        >
+          <svg><use href="#aa-term" /></svg
+          ><span><b>{{ titulo(p) }}</b><small>{{ p.mensajes[0] }}</small></span
+          ><small>{{ p.modelo || p.agente }}</small
+          ><small>{{ archivadas() ? "Restaurar" : estadoChat(p) }}</small
+          ><svg><use href="#aa-chevR" /></svg>
+        </button>
+        @if (!externo(proveedor()) && p.mensajes.length) {
+        <button
+          class="hist-accion"
+          [disabled]="bloqueada(p.id)"
+          [title]="accionHistorial()"
+          [attr.aria-label]="accionHistorial() + ' ' + titulo(p)"
+          (click)="gestionar(p.id, titulo(p), p)"
+        >
+          <svg aria-hidden="true">
+            <use [attr.href]="'#aa-' + accionHistorial().toLowerCase()" />
+          </svg>
+        </button>
         }
       </div>
+      } @empty {
+      <p>
+        {{ archivadas() ? "Sin conversaciones archivadas en Agents." : filtro()
+        ? "Sin coincidencias." : "Aún no hay conversaciones con " +
+        nombre(proveedor()) + " en Agents." }}
+      </p>
+      } @if (!externo(proveedor())) {
+      <button (click)="historialCli(proveedor())">
+        Actualizar historial de la CLI
+      </button>
+      }
+      <p>{{ origen() }}</p>
+      @for (h of externas(); track h.id) { @if
+      (h.titulo.toLowerCase().includes(filtro().toLowerCase())) {
+      <div class="hist-fila">
+        <button
+          class="item ag-entry"
+          [disabled]="gestionando()"
+          (click)="archivadas() ? gestionar(h.id, h.titulo) : importar(proveedor(), h.id)"
+        >
+          <svg><use href="#aa-term" /></svg><span><b>{{ h.titulo }}</b></span
+          ><small>{{ nombre(proveedor()) }}</small
+          ><small>{{ archivadas() ? "Restaurar" : "Reanudar" }}</small
+          ><svg><use href="#aa-chevR" /></svg>
+        </button>
+        @if (!externo(proveedor())) {
+        <button
+          class="hist-accion"
+          [disabled]="bloqueada(h.id)"
+          [title]="accionHistorial()"
+          [attr.aria-label]="accionHistorial() + ' ' + h.titulo"
+          (click)="gestionar(h.id, h.titulo)"
+        >
+          <svg aria-hidden="true">
+            <use [attr.href]="'#aa-' + accionHistorial().toLowerCase()" />
+          </svg>
+        </button>
+        }
+      </div>
+      } }
     </div>
+  </div>
   }
 </div>

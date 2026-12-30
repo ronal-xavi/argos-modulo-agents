@@ -1,4 +1,4 @@
-# Agents 0.2.2 para Argos Core
+# Agents 0.2.3 para Argos Core
 
 Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 
@@ -17,6 +17,12 @@ Abre Agents, elige proveedor y crea o reanuda una conversación. El botón + de 
 El menú Modelo acepta un identificador manual. El predeterminado deja la elección a la CLI. Las cuotas son las que la CLI de Codex devuelve al abrir la sesión, finalizar un turno o actualizar Uso. Un porcentaje ausente no equivale a saldo cero. En Uso puedes cambiar de proveedor copiando solo el borrador a otra conversación.
 
 El historial externo se limita a la raíz del workspace. Codex consulta hasta 100 hilos y Claude lee los registros locales JSONL del proyecto. Se copian mensajes visibles al importar. El botón Terminal permite continuar con el identificador de sesión si la CLI lo admite. No trabajes simultáneamente sobre el mismo hilo en terminal y chat. Las intervenciones hechas en terminal no se reflejan en vivo en la copia de Agents.
+
+## Nombres e historial
+
+Haz doble clic en una pestaña o pulsa F2 con la pestaña enfocada. Enter o salir del campo guarda el alias de Agents en el workspace. Escape cancela. También puedes usar `/rename nombre`. En una conversación ya iniciada de Claude Code, Agents espera la confirmación de Claude. En Codex el alias se aplica en Agents.
+
+En Codex, Archivar y Restaurar mueven el hilo entre Activas y Archivadas mediante la CLI. Si aún no existe un hilo, solo cambia su estado en Agents. En Claude Code, Eliminar borra el registro JSONL local del hilo seleccionado y, si se abrió en Agents, su copia y las copias locales de sus subtareas. Los registros de las subtareas en sus respectivas CLI se conservan. Cierra primero cualquier sesión externa abierta sobre el mismo hilo. Las acciones requieren confirmación y bloquean conversaciones con turnos en curso en Agents.
 
 ## Flujo de trabajo
 

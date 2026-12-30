@@ -66,6 +66,8 @@ struct Chat {
     #[serde(default)]
     ocupado: bool,
     #[serde(default)]
+    archivada: bool,
+    #[serde(default)]
     pausado: bool,
     #[serde(default)]
     opciones: Opciones,
@@ -650,6 +652,7 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
             mensajes: vec![],
             fallo: None,
             ocupado: false,
+            archivada: false,
             pausado: false,
             opciones: Opciones::default(),
             uso: Value::Null,
@@ -657,6 +660,9 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
             imagenes: HashMap::new(),
         }
     };
+    if s.archivada {
+        return Err(error("Restaura la conversación antes de continuar"));
+    }
     if s.agente != t.agente || s.padre != t.padre {
         return Err(error("La sesión pertenece a otro agente"));
     }
@@ -733,6 +739,7 @@ fn main() -> io::Result<()> {
         })
         .metodo("proveedor", proveedores::datos)
         .metodo("externas", proveedores::externas)
+        .metodo("gestionarHistorial", proveedores::gestionar)
         .metodo("importar", proveedores::importar)
         .metodo("recursos", herramientas::recursos)
         .metodo("cambios", herramientas::cambios)

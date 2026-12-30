@@ -67,6 +67,7 @@ else:
     rpc('enviar',dict(hija,id='../x'),ok=False)
     rpc('enviar',dict(hija,texto='esperar'))
     rpc('enviar',hija,ok=False)
+    rpc('gestionarHistorial',dict(workspace='w',agente='Codex',id=padre['id'],accion='archivar',local=True),ok=False,write=True)
     rpc('pausar',dict(id=hija['id'],pausar=True))
     assert any(x.get('pausado') for x in rpc('listar'))
     import time
@@ -118,6 +119,22 @@ else:
     assert rpc('externas',consulta)[0]['id']==externo
     assert rpc('importar',dict(consulta,id=externo))==externo
     assert next(x for x in rpc('listar') if x['id']==externo)['mensajes']==['hola','respuesta']
+    eliminar=dict(consulta,id=externo,local=True,accion='eliminar')
+    rpc('gestionarHistorial',eliminar,ok=False,write=True)
+    registro=carpeta/(externo+'.jsonl')
+    assert registro.exists()
+    registro.write_text(registro.read_text().splitlines()[0]+'\n')
+    rpc('gestionarHistorial',eliminar,ok=False)
+    rpc('gestionarHistorial',eliminar,ws='otro',write=True,ok=False)
+    rpc('gestionarHistorial',dict(eliminar,local=False),write=True,ok=False)
+    assert registro.exists()
+    rpc('gestionarHistorial',eliminar,write=True)
+    assert not registro.exists() and all(x['id']!=externo for x in rpc('listar'))
+    nuevo=str(uuid.uuid4())
+    cli=carpeta/(nuevo+'.jsonl')
+    cli.write_text(json.dumps(dict(type='user',sessionId=nuevo,cwd=tmp,message=dict(content='prueba'))))
+    rpc('gestionarHistorial',dict(eliminar,id=nuevo,local=False),write=True)
+    assert not cli.exists()
     for proveedor in ['Gemini','OpenCode']:
         turno=dict(padre,id=str(uuid.uuid4()),agente=proveedor)
         rpc("enviar",turno,ok=False)

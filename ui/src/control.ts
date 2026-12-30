@@ -16,6 +16,7 @@ export interface Chat {
   modelo: string;
   mensajes: string[];
   imagenes?: Record<string, string[]>;
+  archivada?: boolean;
   ocupado: boolean;
   pausado?: boolean;
   fallo: string | null;
@@ -195,6 +196,8 @@ export abstract class Control {
   vivos = signal<Record<string, string[]>>({});
   datos = signal<Partial<Record<Agent, Cuenta>>>({});
   estado = signal<Partial<Record<Agent, string>>>({});
+  archivadas = signal(false);
+  gestionando = signal(false);
   externas = signal<Externa[]>([]);
   origen = signal("");
   recursos = signal<Recurso[]>([]);
@@ -337,6 +340,41 @@ export abstract class Control {
   fallo(e: unknown) {
     this.error.set((e as ErrorArgos).mensaje || String(e));
   }
+  renombrando = signal("");
+  editarNombre(s: Chat) {
+    this.renombrando.set(s.id);
+    setTimeout(() => {
+      const campo = this.host.nativeElement.querySelector(
+        ".ag-rename",
+      ) as HTMLInputElement | null;
+      campo?.focus();
+      campo?.select();
+    });
+  }
+  nombrar(s: Chat, texto: string) {
+    const nombre = texto.trim();
+    if (!nombre) return;
+    this.nombres[s.id] = nombre;
+    this.chats.update((lista) => [...lista]);
+    this.recordar();
+  }
+  acabarNombre(s: Chat, campo: HTMLInputElement) {
+    if (this.renombrando() !== s.id) return;
+    this.renombrando.set("");
+    this.nombrar(s, campo.value);
+  }
+  nombreConfirmado(s: Chat, i: number) {
+    if (s.agente !== "Claude" || i < 1) return "";
+    const pedido = s.mensajes[i - 1]
+      ?.trim()
+      .match(/^\/rename\s+(.+)$/i)?.[1]
+      ?.trim();
+    const confirmado = s.mensajes[i]
+      ?.trim()
+      .match(/^Session renamed to:\s*(.+)$/i)?.[1]
+      ?.trim();
+    return pedido && confirmado === pedido ? confirmado : "";
+  }
   titulo(s: Chat) {
     return (
       this.nombres[s.id] || s.mensajes[0]?.slice(0, 65) || "Nueva conversación"
@@ -393,7 +431,10 @@ export abstract class Control {
   }
   reset() {
     for (const sol of this.solicitudes()) this.decidir(sol.id, false);
+    this.renombrando.set("");
     this.epoca++;
+    this.archivadas.set(false);
+    this.gestionando.set(false);
     this.menu.set("");
     this.panel.set("");
     this.exteriores();
@@ -473,12 +514,15 @@ export abstract class Control {
     this.externas.set([]);
     try {
       const r = await this.api.invocar<Externa[]>("externas", {
+        archivadas: this.archivadas(),
         agente: a,
         workspace: this.ws()?.id,
       });
       if (id !== this.exterasId) return;
       this.externas.set(
-        r.filter((v) => !this.chats().some((s) => s.hilo === v.id)),
+        r.filter(
+          (v) => !this.chats().some((s) => s.agente === a && s.hilo === v.id),
+        ),
       );
       this.origen.set(
         this.externas().length
@@ -692,6 +736,14 @@ export abstract class Control {
     if (this.alertas) this.api.avisos.info(m);
   }
   comando(s: Chat, t: string) {
+    if (/^\/rename(?:\s|$)/i.test(t)) {
+      const nombre = t.slice(7).trim();
+      if (!nombre) this.editarNombre(s);
+      else if (s.agente === "Claude" && s.hilo) return false;
+      else this.nombrar(s, nombre);
+      this.menu.set("");
+      return true;
+    }
     const n = this.utiles.find(
       (x) => "/" + x.toLowerCase() === t.toLowerCase(),
     );
@@ -713,6 +765,7 @@ export abstract class Control {
     return [
       ...this.utiles.map((x) => "/" + x.toLowerCase()),
       "/terminal",
+      "/rename ",
       ...(s.padre ? [] : this.proveedores.map((a) => "/delegar " + a + " ")),
     ].filter((c) =>
       c.toLowerCase().startsWith(this.notas[s.id]?.toLowerCase() || "/"),

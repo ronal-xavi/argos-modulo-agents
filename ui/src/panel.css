@@ -1306,3 +1306,42 @@ button.primary {
     display: none;
   }
 }
+.hist-fila {
+  display: flex;
+  align-items: center;
+  border-bottom: var(--rule);
+  gap: 6px;
+}
+.ag-root .hist-fila .ag-entry {
+  min-width: 0;
+  flex: 1;
+  border-bottom: none;
+}
+.ag-root .hist-accion {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+}
+.hist-filtro {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--panel);
+  border: var(--rule);
+  border-radius: 8px;
+}
+.ag-root .hist-filtro button[aria-pressed="true"] {
+  background: var(--sel);
+  color: var(--accent);
+  font-weight: 600;
+}
+.ag-root input.ag-rename {
+  width: 150px;
+  padding: 5px 8px;
+  margin: 0 4px;
+  background: var(--win);
+  color: var(--fg);
+  border-radius: 4px;
+  outline: 1px solid var(--accent);
+}

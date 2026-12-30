@@ -42,7 +42,8 @@
           return () => {};
         },
         invocar: async (m, t) => {
-          if (m === "imagenGenerada") return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+          if (m === "imagenGenerada")
+            return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
           if (m === "listar") return chats;
           if (m === "proveedor")
             return {
@@ -69,6 +70,14 @@
             (t.opciones.esfuerzo !== "high" || t.modelo !== "demo")
           )
             throw Error("Opciones perdidas");
+          if (m === "gestionarHistorial") {
+            if (t.accion === "eliminar")
+              chats = chats.filter((c) => c.id !== t.id);
+            else
+              chats.find((c) => c.id === t.id).archivada =
+                t.accion === "archivar";
+            return;
+          }
           if (m !== "enviar") throw Error(m);
           const anterior = chats.find((c) => c.id === t.id);
           const respuesta =
@@ -78,7 +87,11 @@
           if (anterior) {
             anterior.mensajes.push(t.texto, respuesta);
           } else {
-            chats.push({ ...t, imagenes: {1:["prueba.png"], galeria:["anterior.png"]}, mensajes: [t.texto, respuesta] });
+            chats.push({
+              ...t,
+              imagenes: { 1: ["prueba.png"], galeria: ["anterior.png"] },
+              mensajes: [t.texto, respuesta],
+            });
           }
         },
       };
@@ -97,8 +110,11 @@
       }
       function comprobarFondo() {
         const fondo = q(".backdrop");
-        if (!fondo || fondo.matches("button") ||
-            getComputedStyle(fondo).backgroundColor !== "rgba(0, 0, 0, 0)")
+        if (
+          !fondo ||
+          fondo.matches("button") ||
+          getComputedStyle(fondo).backgroundColor !== "rgba(0, 0, 0, 0)"
+        )
           throw Error("El menú oculta Agents");
       }
       await click(".plus");
@@ -117,7 +133,8 @@
       const imgs = el.querySelectorAll("ag-imagen img");
       if (imgs.length !== 2) throw Error("Imágenes de turno e historial");
       await wait();
-      if (Array.from(imgs).some(img => !img.naturalWidth)) throw Error("PNG sin cargar");
+      if (Array.from(imgs).some((img) => !img.naturalWidth))
+        throw Error("PNG sin cargar");
       await click("ag-imagen button");
       if (!q("ag-imagen dialog[open] img")) throw Error("Ampliar imagen");
       await click("ag-imagen dialog button");
@@ -182,6 +199,56 @@
       await click(".send");
       await button("Permitir una vez");
       if (chats[0].mensajes.length !== total + 2) throw Error("Autorización");
+      const tab = ".ag-tab.chosen button:first-child";
+      async function editar(nombre, key) {
+        q(tab).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+        await wait();
+        const input = q(".ag-rename");
+        if (document.activeElement !== input) throw Error("Foco de nombre");
+        input.value = nombre;
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true }),
+        );
+        await wait();
+      }
+      await editar("Nuevo nombre", "Enter");
+      await editar("Cancelado", "Escape");
+      if (q(tab).title !== "Nuevo nombre") throw Error("Nombre de pestaña");
+      await enviar("/rename Informe");
+      if (q(tab).title !== "Informe") throw Error("Alias Codex");
+      chats.push({
+        id: "ejemplo",
+        agente: "Claude",
+        padre: null,
+        hilo: "abc",
+        mensajes: [
+          "casa",
+          "Hola",
+          "/rename saludo 123",
+          "Session renamed to: saludo 123",
+        ],
+      });
+      eventos.fin({ workspace: "demo", id: "ejemplo", guardado: true });
+      await wait();
+      await click(".plus");
+      await click(".dropdown button");
+      await click(".hist-accion");
+      await click(".hist-filtro button:last-child");
+      if (!q(".hist-fila b")?.textContent.includes("Informe"))
+        throw Error("Archivar");
+      await click(".hist-accion");
+      await click(".hist-filtro button:first-child");
+      if (!q(".hist-fila")) throw Error("Restaurar");
+      await click(".plus");
+      await click(".dropdown button:nth-of-type(4)");
+      if (!q(".hist-fila b")?.textContent.includes("saludo 123"))
+        throw Error("Alias Claude");
+      await click(".item");
+      if (q(tab).title !== "saludo 123") throw Error("Pestaña Claude");
+      await click(".plus");
+      await click(".dropdown button:nth-of-type(4)");
+      await click(".hist-accion");
+      if (q(".hist-fila")) throw Error("Eliminar Claude");
       document.body.insertAdjacentHTML(
         "beforeend",
         "<strong>QA " + "OK</strong>",

@@ -39,6 +39,7 @@ class Agents extends Control {
     this.chats().filter(
       (s) =>
         !s.padre &&
+        !!s.archivada === this.archivadas() &&
         s.agente === this.proveedor() &&
         this.titulo(s).toLowerCase().includes(this.filtro().toLowerCase()),
     ),
@@ -240,16 +241,37 @@ class Agents extends Control {
       const nuevos = this.chats().filter(
         (s) => !s.mensajes.length && !lista.some((n) => n.id === s.id),
       );
+      // Recuperar confirmaciones anteriores y respetar los alias editados después.
+      let cambio = false;
+      for (const s of lista) {
+        if (
+          s.agente !== "Claude" ||
+          (this.nombres[s.id] && !this.finales.has(s.id))
+        )
+          continue;
+        const limite = this.nombres[s.id] ? s.mensajes.length - 1 : 1;
+        for (let i = s.mensajes.length - 1; i >= limite; i--) {
+          if (i % 2 !== 1) continue;
+          const nombre = this.nombreConfirmado(s, i);
+          if (nombre) {
+            this.nombres[s.id] = nombre;
+            cambio = true;
+            break;
+          }
+        }
+      }
+      if (cambio) this.recordar();
       this.chats.set([...nuevos, ...lista]);
       if (this.cargando()) {
         const estado = JSON.parse(localStorage.getItem(this.clave()) || "{}");
         this.tabs.set(
           (estado.tabs || []).filter((id: string) =>
-            lista.some((s) => s.id === id && !s.padre),
+            lista.some((s) => s.id === id && !s.padre && !s.archivada),
           ),
         );
         const ultima = lista.find((s) => s.id === estado.id);
-        if (ultima) this.abrir(ultima);
+        if (ultima && this.tabs().includes(ultima.padre || ultima.id))
+          this.abrir(ultima);
         else if (!this.externo(this.proveedor()))
           void this.historialCli(this.proveedor());
       }
@@ -268,6 +290,8 @@ class Agents extends Control {
     }
   }
   inicio() {
+    this.archivadas.set(false);
+    this.renombrando.set("");
     this.menu.set("");
     this.panel.set("");
     this.exteriores();
@@ -467,7 +491,101 @@ class Agents extends Control {
     (n === 2 ? this.segundo : this.tercero).set(id);
     this.recordar();
   }
+  estaArchivada(id: string) {
+    return this.chats().some((s) => s.id === id && s.archivada);
+  }
+  cambiarHistorial(archivadas: boolean) {
+    this.archivadas.set(archivadas);
+    this.error.set("");
+    void this.historialCli(this.proveedor());
+  }
+  accionHistorial() {
+    return this.proveedor() === "Claude"
+      ? "Eliminar"
+      : this.archivadas()
+        ? "Restaurar"
+        : "Archivar";
+  }
+  bloqueada(id: string) {
+    return (
+      this.gestionando() ||
+      this.chats().some(
+        (s) =>
+          (s.id === id || s.padre === id) &&
+          (s.ocupado || this.pendientes.has(s.id) || this.cola[s.id]?.length),
+      )
+    );
+  }
+  async gestionar(id: string, titulo: string, local?: Chat) {
+    if (this.bloqueada(id)) return;
+    const agente = this.proveedor(),
+      accion = this.accionHistorial(),
+      e = this.epoca;
+    const destino = local && !local.hilo ? "Agents" : this.nombre(agente);
+    const detalle =
+      agente === "Claude"
+        ? (local?.hilo || !local
+            ? "Se borrará el historial local de Claude Code. "
+            : "") +
+          (local
+            ? "Se eliminarán la copia de Agents y sus subtareas locales. "
+            : "") +
+          "Cierra primero la sesión en otras terminales. Esta acción no se puede deshacer."
+        : accion === "Archivar"
+          ? "Podrás recuperarla desde Archivadas."
+          : "Volverá a aparecer en Activas.";
+    this.gestionando.set(true);
+    try {
+      if (
+        !(await this.api.avisos.confirmar(
+          "¿" +
+            accion +
+            " «" +
+            titulo.slice(0, 90) +
+            "» en " +
+            destino +
+            "? " +
+            detalle,
+        )) ||
+        e !== this.epoca
+      )
+        return;
+      this.error.set("");
+      await this.api.invocar("gestionarHistorial", {
+        workspace: this.ws()?.id,
+        agente,
+        id,
+        local: !!local,
+        accion: accion.toLowerCase(),
+      });
+      if (e !== this.epoca) return;
+      if (local) {
+        this.cerrar(id);
+        if (agente === "Claude") {
+          for (const chat of this.chats().filter(
+            (s) => s.id === id || s.padre === id,
+          )) {
+            delete this.notas[chat.id];
+            delete this.nombres[chat.id];
+            delete this.cola[chat.id];
+          }
+          this.chats.update((lista) =>
+            lista.filter((s) => s.id !== id && s.padre !== id),
+          );
+          this.recordar();
+        }
+        await this.refrescar();
+      }
+      if (e === this.epoca && agente === this.proveedor())
+        await this.historialCli(agente);
+    } catch (err) {
+      if (e === this.epoca) this.fallo(err);
+    } finally {
+      if (e === this.epoca) this.gestionando.set(false);
+    }
+  }
   seleccionar(a: Agent) {
+    this.archivadas.set(false);
     this.proveedor.set(a);
     this.exteriores();
     if (!this.externo(a)) void this.historialCli(a);

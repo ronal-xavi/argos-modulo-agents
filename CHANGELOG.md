@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.4.2
+
+- Las conversaciones con Claude Code muestran cuánto queda de las 5 horas y de la semana, como las de Codex. También aparece en Consumo, con la hora de renovación.
+
 ## 0.4.1
 
 - Las conversaciones ocupan más ancho: 1100 px en vez de 800. En Configuración → Agents puedes elegir Normal, Amplio o Completo.

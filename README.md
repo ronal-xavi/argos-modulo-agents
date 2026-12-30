@@ -1,4 +1,4 @@
-# Agents 0.4.1 para Argos Core
+# Agents 0.4.2 para Argos Core
 
 Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 

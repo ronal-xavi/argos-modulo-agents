@@ -32,7 +32,7 @@ interface Cuenta {
     defecto: boolean;
     esfuerzos: string[];
   }[];
-  cuotas: { usado: number; minutos: number; reinicio: number }[];
+  cuotas: { usado: number; minutos: number; reinicio: number | string | null }[];
   cuenta: string;
   comandos: string[];
   agentes: string[];
@@ -542,9 +542,10 @@ export abstract class Control {
       this.fallo(e);
     }
   }
-  fecha(seg: number) {
-    return seg
-      ? new Date(seg * 1000).toLocaleString("es", {
+  /** Codex informa segundos; Claude, una fecha ISO. */
+  fecha(t: number | string | null) {
+    return t
+      ? new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("es", {
           weekday: "short",
           hour: "2-digit",
           minute: "2-digit",

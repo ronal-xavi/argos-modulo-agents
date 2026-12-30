@@ -83,7 +83,7 @@ impl Canal {
     }
     fn rpc(&mut self, id: u32, metodo: &str, params: Value) -> Result<Value, Error> {
         self.enviar(if id == 0 {
-            json!({"type":"control_request","request_id":"1","request":{"subtype":"initialize"}})
+            json!({"type":"control_request","request_id":metodo,"request":{"subtype":metodo}})
         } else {
             json!({"id":id,"method":metodo,"params":params})
         })?;
@@ -93,7 +93,7 @@ impl Canal {
                 .mensajes
                 .recv_timeout(fin.saturating_duration_since(Instant::now()))
                 .map_err(|_| error("La CLI no respondió a tiempo. Comprueba tu sesión."))?;
-            if id == 0 && v["type"] == "control_response" {
+            if id == 0 && v["type"] == "control_response" && v["response"]["request_id"] == metodo {
                 return Ok(v["response"]["response"].clone());
             }
             if v["id"] == id {
@@ -125,6 +125,17 @@ fn ruta(c: &Contexto, p: &Consulta) -> Result<PathBuf, Error> {
 }
 fn items(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or_default()
+}
+/// Ventanas de uso del plan de Claude, con la misma forma que las de Codex.
+fn cuotas_claude(uso: &Value) -> Vec<Value> {
+    [("five_hour", 300), ("seven_day", 10080)]
+        .iter()
+        .filter_map(|(ventana, minutos)| {
+            let v = &uso["rate_limits"][ventana];
+            let usado = v["utilization"].as_f64()?.round().clamp(0.0, 100.0);
+            Some(json!({"usado":usado,"minutos":minutos,"reinicio":v["resets_at"]}))
+        })
+        .collect()
 }
 pub fn datos(c: &Contexto, p: Consulta) -> Result<Value, Error> {
     let dir = ruta(c, &p)?;
@@ -192,7 +203,7 @@ pub fn datos(c: &Contexto, p: Consulta) -> Result<Value, Error> {
             }
         }
         Agente::Claude => {
-            let info = canal.rpc(0, "", Value::Null)?;
+            let info = canal.rpc(0, "initialize", Value::Null)?;
             cuenta = info["account"]["subscriptionType"]
                 .as_str()
                 .or(info["account"]["apiProvider"].as_str())
@@ -211,6 +222,8 @@ pub fn datos(c: &Contexto, p: Consulta) -> Result<Value, Error> {
                     agentes.push(n.to_owned())
                 }
             }
+            // Las versiones de la CLI sin esta consulta, o las cuentas sin plan, no informan cuota.
+            cuotas = cuotas_claude(&canal.rpc(0, "get_usage", Value::Null).unwrap_or_default());
         }
     }
     if modelos.is_empty() {
@@ -575,4 +588,26 @@ pub fn gestionar(c: &Contexto, g: Gestion) -> Result<(), Error> {
         _ => return Err(error("Acción de historial no admitida")),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod cuotas {
+    use super::*;
+
+    #[test]
+    fn lee_las_ventanas_del_plan_de_claude() {
+        let uso = json!({"rate_limits":{
+            "five_hour":{"utilization":5,"resets_at":"2026-12-31T02:00:00+00:00"},
+            "seven_day":{"utilization":104.2,"resets_at":null},
+            "seven_day_opus":null}});
+        assert_eq!(
+            cuotas_claude(&uso),
+            vec![
+                json!({"usado":5.0,"minutos":300,"reinicio":"2026-12-31T02:00:00+00:00"}),
+                json!({"usado":100.0,"minutos":10080,"reinicio":null}),
+            ]
+        );
+        assert!(cuotas_claude(&Value::Null).is_empty());
+        assert!(cuotas_claude(&json!({"rate_limits":null})).is_empty());
+    }
 }

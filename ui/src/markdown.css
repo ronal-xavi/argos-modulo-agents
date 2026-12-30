@@ -208,9 +208,6 @@
   font-size: calc(16px * var(--letra, 1));
   line-height: 1.45;
 }
-.ag-chat.claude .ag-md > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
-  max-width: 742px;
-}
 .ag-chat.claude .ag-md :is(p, ul, ol, blockquote) {
   margin-bottom: 14px;
 }

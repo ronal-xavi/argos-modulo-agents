@@ -1555,29 +1555,13 @@ button.primary {
   color: var(--muted);
 }
 
-/* Estilo de lectura «Claude»: neutros y tipografía del sistema. El acento sigue siendo el de Argos. */
-.ag-chat.claude {
-  --win: #ffffff;
-  --panel: #f7f7f6;
-  --raised: #efefed;
+/* Estilo de lectura «Claude»: tamaño y color de letra. Fondo, bordes, fuente y acento se heredan de Argos. */
+.ag-chat.claude :is(.ag-stream, textarea) {
   --fg: #1f1f1f;
-  --muted: #6f6f6c;
-  --line: #0000001f;
-  --sel-line: #00000026;
-  --f-ui: -apple-system, system-ui, sans-serif;
-  --f-mono: ui-monospace, "SF Mono", Menlo, monospace;
-  background: var(--win);
   color: var(--fg);
-  font-family: var(--f-ui);
 }
-:host-context([data-theme="dark"]) .ag-chat.claude {
-  --win: #1a1a1a;
-  --panel: #1f1f1f;
-  --raised: #2e2e2e;
+:host-context([data-theme="dark"]) .ag-chat.claude :is(.ag-stream, textarea) {
   --fg: #ececec;
-  --muted: #a3a3a0;
-  --line: #ffffff1f;
-  --sel-line: #ffffff26;
 }
 .ag-chat .ag-user {
   font-size: calc(13px * var(--letra, 1));
@@ -1585,22 +1569,20 @@ button.primary {
 .ag-root .ag-chat.claude .ag-stream {
   line-height: 1.45;
 }
+.ag-root .ag-chat .ag-inner {
+  max-width: calc(var(--ancho, 1100px) + 2 * var(--pad));
+}
 .ag-root .ag-chat.claude .ag-inner {
-  max-width: calc(802px + 2 * var(--pad));
   gap: 18px;
 }
-.ag-root .ag-chat.claude .ag-compose {
-  margin-inline: max(var(--pad), calc(50% - 401px));
-  border-radius: 16px;
+.ag-root .ag-chat .ag-compose {
+  margin-inline: max(var(--pad), calc(50% - var(--ancho, 1100px) / 2));
 }
 .ag-root .ag-chat.claude .ag-compose > textarea {
   font-size: calc(15px * var(--letra, 1));
 }
 .ag-root .ag-chat.claude .ag-user {
   padding: 10px 16px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--raised);
   font-size: calc(16px * var(--letra, 1));
 }
 /* La cabecera ya dice qué agente responde. */

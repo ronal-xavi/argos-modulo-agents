@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.4.1
+
+- Las conversaciones ocupan más ancho: 1100 px en vez de 800. En Configuración → Agents puedes elegir Normal, Amplio o Completo.
+- El estilo de lectura «Claude» solo cambia el tamaño, el color de letra y el formato de las respuestas. El fondo, los bordes y la fuente vuelven a heredarse del tema de Argos.
+
 ## 0.4.0
 
 - Nuevo estilo de lectura «Claude», activo de fábrica: letra del sistema más grande, columna de 800 px, tablas con líneas horizontales, fondo neutro claro u oscuro y bloques de código coloreados con su botón de copiar. El acento sigue siendo el de Argos.

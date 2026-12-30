@@ -25,6 +25,11 @@ class Agents extends Pestanas {
   /** Aspecto de las conversaciones. Se cambia en Configuración → Agents. */
   lectura = signal(this.api.ajustes.leer<string>("lectura") ?? "Claude");
   tamano = signal(this.api.ajustes.leer<string>("letra") ?? "Normal");
+  columna = signal(this.api.ajustes.leer<string>("ancho") ?? "Amplio");
+  ancho = computed(
+    () =>
+      ({ Normal: "800px", Completo: "9999px" })[this.columna()] ?? "1100px",
+  );
   letra = computed(
     () => ({ Pequeña: 0.875, Grande: 1.125 })[this.tamano()] ?? 1,
   );
@@ -164,6 +169,9 @@ class Agents extends Pestanas {
     const off = [
       this.api.ajustes.alCambiar("lectura", (v) =>
         this.lectura.set(String(v ?? "Claude")),
+      ),
+      this.api.ajustes.alCambiar("ancho", (v) =>
+        this.columna.set(String(v ?? "Amplio")),
       ),
       this.api.ajustes.alCambiar("letra", (v) =>
         this.tamano.set(String(v ?? "Normal")),

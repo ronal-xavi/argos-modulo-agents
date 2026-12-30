@@ -216,6 +216,12 @@
       await wait();
       if (letra() !== "18px") throw Error("Letra grande " + letra());
       oyentes.letra("Normal");
+      const tope = () => getComputedStyle(q(".ag-chat")).getPropertyValue("--ancho");
+      if (tope() !== "1100px") throw Error("Ancho amplio " + tope());
+      oyentes.ancho("Completo");
+      await wait();
+      if (tope() !== "9999px") throw Error("Ancho completo " + tope());
+      oyentes.ancho("Amplio");
       oyentes.lectura("Argos");
       await wait();
       if (letra() !== "13px" || q(".ag-chat.claude"))

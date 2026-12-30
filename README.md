@@ -1,4 +1,4 @@
-# Agents 0.4.0 para Argos Core
+# Agents 0.4.1 para Argos Core
 
 Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 
@@ -26,7 +26,7 @@ En Codex, Archivar y Restaurar mueven el hilo entre Activas y Archivadas mediant
 
 ## Flujo de trabajo
 
-- Enter envía y Mayús + Enter añade una línea. Durante un turno, Enter encola texto. Un error detiene el avance de la cola. Las respuestas se muestran con formato Markdown. Pulsar un enlace lo copia. En Configuración → Agents puedes elegir el estilo de lectura (Claude o Argos) y el tamaño de letra. Detener cancela la CLI en curso.
+- Enter envía y Mayús + Enter añade una línea. Durante un turno, Enter encola texto. Un error detiene el avance de la cola. Las respuestas se muestran con formato Markdown. Pulsar un enlace lo copia. En Configuración → Agents puedes elegir el estilo de lectura (Claude o Argos), el tamaño de letra y el ancho (Normal, Amplio o Completo). Detener cancela la CLI en curso.
 - Adjunta texto UTF-8 hasta 48 KB por archivo. El límite total de la instrucción es 64 KB. Para Codex y Claude, arrastra o pega una captura PNG o JPEG de hasta 2 MB. Revisa el contenido antes de enviarlo.
 - Elige Consultar, Planificar, Revisar o Implementar. Los tres primeros usan la política de consulta de cada CLI. Implementar requiere aprobación por turno. Las capacidades dependen del proveedor. Codex usa workspace-write, Claude permite Write y Edit, Gemini usa auto_edit y OpenCode usa build. Los modos de CLI no son una frontera de seguridad equivalente a un contenedor.
 - En Permisos, elige un directorio dentro del workspace antes del primer turno. Crear worktree genera una rama argos/<id> desde HEAD en un directorio nuevo. No copia archivos modificados sin commit ni integra cambios automáticamente. Cambios muestra el estado de Git y el diff local completo de archivos rastreados frente a HEAD, incluidos cambios previos. Los archivos protegidos se excluyen del diff.

@@ -27,7 +27,8 @@
       q = (s) => document.querySelector(s);
     (async () => {
       await customElements.whenDefined("argos-agents");
-      let ajustes = {},
+      let respuestaFija = "",
+        ajustes = {},
         oyentes = {},
         eventos = {},
         chats = [],
@@ -90,7 +91,9 @@
           if (m !== "enviar") throw Error(m);
           const anterior = chats.find((c) => c.id === t.id);
           const respuesta =
-            t.texto === "Coordina"
+            t.texto === "Formato" && respuestaFija
+              ? respuestaFija
+              : t.texto === "Coordina"
               ? "/delegar Claude Revisar pruebas\n/delegar Codex Revisar errores"
               : t.texto === "Formato"
                 ? "## Título\n\nTexto **fuerte** y `código` <img src=x onerror=alert(1)>\n\n- uno\n- [x] dos\n\n| A | B |\n| --- | ---: |\n| 1 | 2 |\n\n```ts\nconst a = 1 < 2;\n```\n\n[malo](javascript:alert(1)) [bueno](https://example.com)"
@@ -205,13 +208,43 @@
         !md.querySelector("h2") ||
         !md.querySelector("strong") ||
         md.querySelectorAll("li").length !== 2 ||
-        getComputedStyle(md.querySelector("ul")).listStyleType !== "disc" ||
+        getComputedStyle(md.querySelector("li"), "::before").width !== "6px" ||
         md.querySelectorAll("td").length !== 2 ||
         md.querySelector("pre code").textContent !== "const a = 1 < 2;" ||
         !md.querySelector("[data-copiar]")
       )
         throw Error("Markdown sin formato");
       if (!md.querySelector(".hljs-keyword")) throw Error("Código sin color");
+      // Lo que el agente escribe como texto corrido también recibe formato.
+      const luce = async (texto) => {
+        respuestaFija = texto;
+        await enviar("Formato");
+        await new Promise((r) => setTimeout(r, 200));
+        respuestaFija = "";
+        return [...el.querySelectorAll(".ag-md")]
+          .filter((e) => e.textContent)
+          .at(-1);
+      };
+      const f = await luce(
+        'Archivo: src/pagos/api.yaml\nRama: feature/PR-1\n\nPendiente de revisar:\n\n3. El commit 4810308 "listo" usa optionalFields y/o GitHub por 1500000.\n4. Hecho: 24/7\n\n| Paso | Estado |\n| --- | --- |\n| Push | Sí |\n| PR | Pendiente |\n\n```diff\n@@ -4,2 +4,2 @@\n-const a = 1;\n+const a = 2;\n fin\n```',
+      );
+      const textos = (s) =>
+        [...f.querySelectorAll(s)].map((e) => e.textContent).join("|");
+      for (const [s, espera] of [
+        ["dt", "Archivo:|Rama:"],
+        [".md-ruta b", "api.yaml|PR-1"],
+        [".md-seccion", "Pendiente de revisar:"],
+        ["li code", "4810308|optionalFields"],
+        ["li strong", "Hecho:"],
+        ["q", '"listo"'],
+        [".md-estado", "Sí|Pendiente"],
+        [".md-linea.mas", "+const a = 2;\n"],
+        [".md-cuenta", "+1 −1"],
+      ])
+        if (textos(s) !== espera)
+          throw Error("Formato " + s + ": " + textos(s));
+      if (f.querySelector("ol").style.counterReset !== "paso 2")
+        throw Error("Numeración que no empieza en 1");
       const letra = () => getComputedStyle(md).fontSize;
       if (letra() !== "16px") throw Error("Estilo Claude " + letra());
       oyentes.letra("Grande");

@@ -7,6 +7,8 @@ import {
 } from "@angular/core";
 import { DomSanitizer } from "@angular/platform-browser";
 import { ARGOS } from "@argos/ui";
+import { bloque, cambiosHtml, escapar, pasoHtml } from "./codigo";
+import { adornar } from "./formato";
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
 import hljs from "highlight.js/lib/core";
@@ -54,15 +56,6 @@ for (const [nombre, lenguaje] of Object.entries({
   yaml,
 }))
   hljs.registerLanguage(nombre, lenguaje);
-/** Por encima de este tamaño no se colorea, para no frenar la conversación. */
-const MAX_COLOR = 60_000;
-
-const escapar = (t: string) =>
-  t
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
 
 const marked = new Marked({
   gfm: true,
@@ -70,14 +63,7 @@ const marked = new Marked({
   breaks: true,
   renderer: {
     code({ text, lang }) {
-      const lenguaje = lang?.trim().split(/\s+/)[0] || "";
-      const codigo =
-        hljs.getLanguage(lenguaje) && text.length < MAX_COLOR
-          ? hljs.highlight(text, { language: lenguaje, ignoreIllegals: true })
-              .value
-          : escapar(text);
-      const copiar = `<button type="button" data-copiar title="Copiar código" aria-label="Copiar código"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg></button>`;
-      return `<div class="md-codigo">${copiar}${lenguaje ? `<span class="md-lenguaje">${escapar(lenguaje)}</span>` : ""}<pre><code>${codigo}</code></pre></div>`;
+      return bloque(text, lang);
     },
     // Solo se muestran como texto: así la respuesta no introduce HTML propio.
     html({ text }) {
@@ -104,12 +90,19 @@ const marked = new Marked({
   },
 });
 
+const LIMPIEZA = {
+  FORBID_TAGS: ["style", "form", "input", "img"],
+  FORBID_ATTR: ["style", "id"],
+};
 /** Markdown de un agente convertido en HTML saneado. */
 export function renderizar(texto: string) {
-  return DOMPurify.sanitize(marked.parse(texto, { async: false }), {
-    FORBID_TAGS: ["style", "form", "input", "img"],
-    FORBID_ATTR: ["style", "id"],
-  });
+  const raiz = document.createElement("div");
+  raiz.innerHTML = DOMPurify.sanitize(
+    marked.parse(texto, { async: false }),
+    LIMPIEZA,
+  );
+  adornar(raiz);
+  return raiz.innerHTML;
 }
 
 /** Una línea sin marcas de Markdown, para resúmenes y listas. */
@@ -125,33 +118,55 @@ export function plano(texto: string) {
 
 @Component({
   selector: "ag-md",
-  template: `<div class="ag-md" [innerHTML]="html()" (click)="clic($event)"></div>`,
+  template: `<div
+    class="ag-md"
+    [innerHTML]="html()"
+    (click)="clic($event)"
+  ></div>`,
   styleUrl: "./markdown.css",
   // El HTML insertado no lleva los atributos de Angular. Todo cuelga de .ag-md.
   encapsulation: ViewEncapsulation.None,
 })
 export class Markdown {
   texto = input.required<string>();
+  /** Qué es el texto: Markdown, un paso de la actividad o los cambios de Git. */
+  tipo = input<"md" | "paso" | "cambios">("md");
   private api = inject(ARGOS);
   private seguro = inject(DomSanitizer);
   html = computed(() =>
     // Ya saneado con DOMPurify. Angular quitaría los botones de copiar.
-    this.seguro.bypassSecurityTrustHtml(renderizar(this.texto())),
+    this.seguro.bypassSecurityTrustHtml(
+      this.tipo() === "md"
+        ? renderizar(this.texto())
+        : DOMPurify.sanitize(
+            (this.tipo() === "paso" ? pasoHtml : cambiosHtml)(this.texto()),
+            LIMPIEZA,
+          ),
+    ),
   );
 
   async clic(e: MouseEvent) {
     const destino = e.target as Element;
     const enlace = destino.closest("a");
     const boton = destino.closest("[data-copiar]");
-    if (!enlace && !boton) return;
+    // Al seleccionar texto, el clic final no debe reemplazar el portapapeles.
+    const ruta =
+      getSelection()?.isCollapsed === false
+        ? null
+        : destino.closest(".md-ruta");
+    if (!enlace && !boton && !ruta) return;
     // Seguir el enlace sacaría a Argos de su propia ventana: se copia.
     e.preventDefault();
     const texto = enlace
       ? enlace.getAttribute("href") || ""
-      : boton!.closest(".md-codigo")?.querySelector("code")?.textContent || "";
+      : boton
+        ? boton.closest(".md-codigo")?.querySelector("code")?.textContent || ""
+        : ruta!.textContent!;
     try {
       await navigator.clipboard.writeText(texto);
-      this.api.avisos.info(enlace ? "Enlace copiado" : "Código copiado");
+      this.api.avisos.info(
+        enlace ? "Enlace copiado" : boton ? "Código copiado" : "Ruta copiada",
+      );
     } catch {
       this.api.avisos.error("No se pudo copiar");
     }

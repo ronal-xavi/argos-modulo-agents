@@ -1,4 +1,7 @@
 .ag-md {
+  --suave: color-mix(in srgb, var(--accent) 11%, transparent);
+  --tinta: color-mix(in srgb, var(--accent) 78%, var(--fg));
+  --cuerpo: 13px;
   user-select: text;
   overflow-wrap: anywhere;
 }
@@ -40,18 +43,57 @@
 .ag-md h6 {
   font-size: 1em;
 }
-.ag-md ul,
-.ag-md ol {
-  padding-left: 22px;
-}
-.ag-md ul {
-  list-style: disc;
+.ag-md :is(ul, ol) {
+  padding-left: 0;
+  list-style: none;
 }
 .ag-md ol {
-  list-style: decimal;
+  counter-reset: paso;
 }
 .ag-md li {
-  margin: 3px 0;
+  position: relative;
+  margin: 5px 0;
+  padding-left: 20px;
+}
+.ag-md ul > li::before {
+  content: "";
+  position: absolute;
+  top: calc(0.5lh - 3px);
+  left: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.ag-md ul ul > li::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.ag-md li.md-tarea {
+  padding-left: 0;
+}
+.ag-md li.md-tarea::before {
+  display: none;
+}
+.ag-md ol > li {
+  counter-increment: paso;
+  margin: 8px 0;
+  padding-left: 2.3em;
+}
+.ag-md ol > li::before {
+  content: counter(paso);
+  position: absolute;
+  top: calc(0.5lh - 0.78em);
+  left: 0;
+  display: grid;
+  place-items: center;
+  min-width: 1.56em;
+  height: 1.56em;
+  border-radius: 0.45em;
+  background: var(--suave);
+  color: var(--tinta);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .ag-md li > ul,
 .ag-md li > ol,
@@ -80,8 +122,60 @@
 .ag-md code {
   padding: 1px 5px;
   border-radius: 5px;
+  background: var(--suave);
+  color: var(--tinta);
+  font: 0.88em var(--f-mono);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* Archivos y ramas: el nombre destaca sobre su carpeta. */
+.ag-md code.md-ruta {
+  box-shadow: inset 0 0 0 1px var(--line);
   background: var(--panel);
-  font: 0.92em var(--f-mono);
+  color: var(--muted);
+  cursor: pointer;
+}
+.ag-md code.md-ruta b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.ag-md code.md-ruta:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ag-md .md-corte {
+  font-size: 0;
+}
+.ag-md .md-corte::before {
+  content: "…/";
+  font-size: calc(var(--cuerpo) * 0.88);
+}
+.ag-md q {
+  color: var(--c-texto);
+  font-weight: 500;
+  quotes: none;
+}
+/* Línea que presenta la lista o la tabla de abajo. */
+.ag-md p.md-seccion {
+  margin-top: 20px;
+  color: var(--fg);
+  font-size: 1.05em;
+  font-weight: 650;
+}
+/* Datos «Nombre: valor» seguidos. */
+.ag-md dl {
+  display: grid;
+  grid-template-columns: minmax(auto, max-content) minmax(0, 1fr);
+  gap: 8px 20px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.ag-md dt {
+  color: var(--muted);
+}
+.ag-md dd {
+  margin: 0;
 }
 .ag-md .md-codigo {
   position: relative;
@@ -89,17 +183,118 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
-  background: var(--panel);
+  background: color-mix(in srgb, var(--panel) 45%, var(--win));
 }
 .ag-md .md-lenguaje {
-  display: block;
-  padding: 9px 46px 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 48px 0 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
   color: var(--muted);
-  font-size: 0.85em;
+  font: 12px var(--f-mono);
+}
+.ag-md .md-archivo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ag-md .md-archivo b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.ag-md .md-cuenta {
+  flex: none;
+  margin-left: auto;
+  font-weight: 600;
+}
+.ag-md .md-cuenta .mas {
+  color: var(--ok);
+}
+.ag-md .md-cuenta .menos {
+  color: var(--bad);
+}
+/* Diferencias: números fuera del texto, para copiar limpio. */
+.ag-md .md-diff pre {
+  padding: 6px 0 !important;
+}
+.ag-md .md-diff code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+.ag-md .md-linea {
+  display: block;
+  padding-right: 14px;
+}
+.ag-md .md-linea:not([data-a]) {
+  padding-left: 14px;
+}
+.ag-md .md-linea[data-a]::before {
+  content: attr(data-a);
+  display: inline-block;
+  width: 3.2em;
+  padding-right: 0.6em;
+  color: var(--muted);
+  text-align: right;
+  opacity: 0.75;
+}
+.ag-md .md-linea[data-b]::after {
+  content: none;
+}
+.ag-md .md-linea.mas::before {
+  content: attr(data-b);
+}
+.ag-md .md-linea:not([data-a])::before {
+  content: none;
+}
+.ag-md .md-linea.mas {
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  box-shadow: inset 3px 0 var(--ok);
+}
+.ag-md .md-linea.menos {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  box-shadow: inset 3px 0 var(--bad);
+}
+.ag-md .md-linea.tramo {
+  margin: 4px 0;
+  background: var(--suave);
+  color: var(--tinta);
+}
+/* Archivos modificados y pasos de la actividad. */
+.ag-md .md-resumen {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+.ag-md .md-resumen p {
+  margin: 0;
+}
+.ag-md .md-fila {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: var(--muted);
+}
+.ag-md .md-fila .md-archivo {
+  font: 12px var(--f-mono);
+}
+.ag-md .md-que {
+  margin-right: 4px;
+  color: var(--fg);
+  font-weight: 600;
+}
+.ag-md code.md-orden {
+  color: var(--fg);
+  background: var(--panel);
 }
 .ag-md .md-codigo button {
   position: absolute;
-  top: 6px;
+  top: 5px;
   right: 6px;
   display: grid;
   place-items: center;
@@ -132,36 +327,77 @@
 .ag-md pre code {
   padding: 0;
   background: none;
+  color: inherit;
   white-space: pre;
   overflow-wrap: normal;
   font: 12px/1.6 var(--f-mono);
 }
+/* Tablas: marco redondeado, encabezado teñido y filas alternas. */
 .ag-md .md-tabla {
-  margin: 10px 0;
+  margin: 12px 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   overflow-x: auto;
 }
 .ag-md table {
+  width: 100%;
   border-collapse: collapse;
   overflow-wrap: normal;
 }
-.ag-md th,
-.ag-md td {
-  padding: 6px 11px;
-  border: 1px solid var(--line);
+.ag-md :is(th, td) {
+  padding: 9px 14px;
+  border: 0;
   text-align: left;
   vertical-align: top;
 }
-.ag-md th[align="right"],
-.ag-md td[align="right"] {
+.ag-md th {
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: var(--suave);
+  color: var(--tinta);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.ag-md tbody tr + tr td {
+  border-top: 1px solid var(--line);
+}
+.ag-md tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--panel) 60%, transparent);
+}
+.ag-md tbody tr:hover {
+  background: var(--panel);
+}
+.ag-md td:first-child {
+  color: var(--fg);
+  font-weight: 600;
+}
+.ag-md .md-numero {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ag-md :is(th, td)[align="right"] {
   text-align: right;
 }
-.ag-md th[align="center"],
-.ag-md td[align="center"] {
+.ag-md :is(th, td)[align="center"] {
   text-align: center;
 }
-.ag-md th {
-  background: var(--panel);
-  font-weight: 650;
+.ag-md .md-estado {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--tono) 14%, transparent);
+  color: color-mix(in srgb, var(--tono) 82%, var(--fg));
+  font-size: 0.92em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ag-md .md-estado.bien {
+  --tono: var(--ok);
+}
+.ag-md .md-estado.mal {
+  --tono: var(--bad);
+}
+.ag-md .md-estado.espera {
+  --tono: var(--warn);
 }
 .ag-md blockquote > :last-child {
   margin-bottom: 0;
@@ -184,16 +420,32 @@
   --c-titulo: #7cb7ff;
   --c-nota: #8d8d8d;
 }
-.ag-md :is(.hljs-attr, .hljs-attribute, .hljs-name, .hljs-variable, .hljs-selector-tag, .hljs-deletion) {
+.ag-md
+  :is(
+    .hljs-attr,
+    .hljs-attribute,
+    .hljs-name,
+    .hljs-variable,
+    .hljs-selector-tag,
+    .hljs-deletion
+  ) {
   color: var(--c-clave);
 }
 .ag-md :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-code) {
   color: var(--c-texto);
 }
-.ag-md :is(.hljs-keyword, .hljs-operator, .hljs-meta, .hljs-bullet, .hljs-selector-class) {
+.ag-md
+  :is(
+    .hljs-keyword,
+    .hljs-operator,
+    .hljs-meta,
+    .hljs-bullet,
+    .hljs-selector-class
+  ) {
   color: var(--c-palabra);
 }
-.ag-md :is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-type, .hljs-built_in) {
+.ag-md
+  :is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-type, .hljs-built_in) {
   color: var(--c-numero);
 }
 .ag-md :is(.hljs-title, .hljs-section, .hljs-link) {
@@ -205,8 +457,9 @@
 
 /* Estilo de lectura «Claude»: ajuste «lectura» del módulo. */
 .ag-chat.claude .ag-md {
-  font-size: calc(16px * var(--letra, 1));
-  line-height: 1.45;
+  --cuerpo: calc(16px * var(--letra, 1));
+  font-size: var(--cuerpo);
+  line-height: 1.55;
 }
 .ag-chat.claude .ag-md :is(p, ul, ol, blockquote) {
   margin-bottom: 14px;
@@ -215,7 +468,13 @@
   margin: 4px 0;
 }
 .ag-chat.claude .ag-md li {
-  margin: 5px 0;
+  margin: 7px 0;
+}
+.ag-chat.claude .ag-md ol > li {
+  margin: 10px 0;
+}
+.ag-chat.claude .ag-md p.md-seccion {
+  margin: 24px 0 10px;
 }
 .ag-chat.claude .ag-md :is(h1, h2, h3, h4, h5, h6) {
   margin: 24px 0 8px;
@@ -236,36 +495,12 @@
 .ag-chat.claude .ag-md :is(strong, th) {
   font-weight: 600;
 }
-.ag-chat.claude .ag-md :not(pre) > code {
-  padding: 1px 4px;
-  background: var(--raised);
-  font-size: 0.92em;
-}
 .ag-chat.claude .ag-md .md-tabla {
   margin: 14px 0 22px;
-}
-.ag-chat.claude .ag-md table {
-  width: 100%;
-}
-.ag-chat.claude .ag-md :is(th, td) {
-  padding: 8px 24px 8px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: none;
-}
-.ag-chat.claude .ag-md tbody tr:last-child td {
-  border-bottom: 0;
 }
 .ag-chat.claude .ag-md .md-codigo {
   margin: 8px 0 22px;
   border-radius: 12px;
-}
-.ag-chat.claude .ag-md .md-codigo button {
-  top: 12px;
-  right: 10px;
-}
-.ag-chat.claude .ag-md .md-lenguaje {
-  padding: 15px 50px 0 16px;
 }
 .ag-chat.claude .ag-md pre {
   padding: 15px 16px;
@@ -277,8 +512,13 @@
 }
 /* Estilo «Argos»: el tamaño también se puede cambiar. */
 .ag-chat:not(.claude) .ag-md {
-  font-size: calc(13px * var(--letra, 1));
+  --cuerpo: calc(13px * var(--letra, 1));
+  font-size: var(--cuerpo);
 }
 .ag-chat .ag-md > :last-child {
   margin-bottom: 0;
+}
+/* Los pasos de la actividad conservan el tamaño de su panel. */
+.ag-chat .ag-pasos .ag-md {
+  font-size: 12px !important;
 }

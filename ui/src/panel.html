@@ -231,7 +231,7 @@
           <div><small>Contexto</small>{{ op(s).sub }}</div>
           } @for ( p of s.ocupado ? vivos()[s.id] : s.actividad; track $index )
           {
-          <div><small>Operación</small>{{ p }}</div>
+          <div><ag-md tipo="paso" [texto]="p" /></div>
           } @for (h of equipo(); track h.id) {
           <div>
             <small>{{ nombre(h.agente) }}</small>{{ titulo(h) }} · {{
@@ -247,7 +247,7 @@
         <p>
           Diff local frente a HEAD, incluidos cambios previos de otros autores.
         </p>
-        <pre>@for(l of dif().split('\n');track $index){<div [class.add]="l.startsWith('+')" [class.del]="l.startsWith('-')">{{l}}</div>}</pre>
+        <ag-md tipo="cambios" [texto]="dif()" />
         } @case ("Cola") {
         <p>
           Los mensajes en espera se envían en orden al terminar un turno
@@ -1041,7 +1041,7 @@
               <svg aria-hidden="true"><use href="#aa-chevR" /></svg>
             </summary>
             @for (p of s.actividad; track $index) {
-            <div>{{ p }}</div>
+            <div><ag-md tipo="paso" [texto]="p" /></div>
             }
           </details>
           } @if (m) {

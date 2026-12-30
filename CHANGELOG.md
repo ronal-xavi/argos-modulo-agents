@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.7.0
+
+- Las respuestas tienen un formato más visible: pasos numerados en recuadros, viñetas de color, títulos de sección y rótulos en negrita. Los datos «Nombre: valor» seguidos pasan a un cuadro.
+- Archivos, ramas, commits, comandos, nombres de código y textos entre comillas se resaltan aunque el agente no los marque. Un clic en una ruta la copia completa.
+- Tablas con encabezado de color, filas alternas y etiquetas de estado (Sí, Pendiente, Falló…).
+- Los bloques de código muestran su lenguaje o archivo. Los cambios se ven por archivo, con líneas numeradas, colores y cuenta de añadidas y quitadas, tanto en la conversación como en Herramientas → Cambios.
+- La actividad indica qué archivo leyó o modificó cada agente y qué comando ejecutó, también con Claude Code.
+
 ## 0.6.3
 
 - Al terminar un encargo individual, el orquestador retoma su conversación y responde con un informe breve, incluso si estás en otra pestaña de Agents.

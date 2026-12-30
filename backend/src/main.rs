@@ -478,15 +478,33 @@ fn ejecutar(
                             "{estado} · {}",
                             item["command"].as_str().unwrap_or("Terminal")
                         )),
-                        Some("file_change") => Some(format!("{estado} · {}", item["changes"])),
+                        Some("file_change") if v["type"] == "item.completed" => {
+                            let rutas = item["changes"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter_map(|x| x["path"].as_str())
+                                .collect::<Vec<_>>();
+                            (!rutas.is_empty())
+                                .then(|| format!("Modificó · {}", rutas.join(", ")))
+                        }
                         Some("mcp_tool_call") => Some(format!("MCP · {}", item["tool"])),
                         Some("agent_message") => Some("Respuesta recibida".to_owned()),
                         _ => None,
                     };
                 }
                 Some("assistant") => {
-                    if let Some(n) = v["message"]["content"][0]["name"].as_str() {
-                        paso = Some(format!("Herramienta · {n}"))
+                    let uso = &v["message"]["content"][0];
+                    if let Some(n) = uso["name"].as_str() {
+                        let dato = |k: &str| uso["input"][k].as_str();
+                        paso = Some(match n {
+                            "Edit" | "MultiEdit" | "Write" => {
+                                format!("Modificó · {}", dato("file_path").unwrap_or(n))
+                            }
+                            "Read" => format!("Leyó · {}", dato("file_path").unwrap_or(n)),
+                            "Bash" => format!("Terminal · {}", dato("command").unwrap_or(n)),
+                            _ => format!("Herramienta · {n}"),
+                        })
                     }
                 }
                 _ => {}

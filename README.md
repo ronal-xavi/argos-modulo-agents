@@ -1,10 +1,10 @@
-# Agents 0.4.2 para Argos Core
+# Agents 0.5.0 para Argos Core
 
 Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 
 ## Conversaciones
 
-Abre Agents, elige proveedor y crea o reanuda una conversación. El botón + de la barra superior vuelve al historial. Cerrar una pestaña conserva la conversación guardada. Las pestañas y subpestañas se arrastran como en Archivos: para ordenarlas, moverlas a otro grupo o dividir la pantalla al soltarlas cerca del borde derecho o inferior. El menú contextual también permite dividir, fijar y cerrar varias. Monitor muestra el estado de los procesos del sidecar sin compartir sus mensajes.
+Abre Agents, elige proveedor y crea o reanuda una conversación. El botón + de la barra superior vuelve al historial. Cerrar una pestaña conserva la conversación guardada. Las pestañas se arrastran como en Archivos: para ordenarlas, moverlas a otro grupo o dividir la pantalla al soltarlas cerca del borde derecho o inferior. Las subpestañas hacen lo mismo dentro de la pestaña de su orquestador. El menú contextual también permite dividir, fijar y cerrar varias. Monitor muestra el estado de los procesos del sidecar sin compartir sus mensajes.
 
 | Capacidad | Codex | Claude Code | Gemini CLI | OpenCode |
 | --- | --- | --- | --- | --- |
@@ -38,6 +38,15 @@ En Codex, Archivar y Restaurar mueven el hilo entre Activas y Archivadas mediant
 La pestaña principal es el orquestador. Tras la primera instrucción usa Delegar, un rol de Equipo o escribe @claude, @codex, @gemini o @opencode seguido de la tarea. Cada subtarea recibe su propia instrucción y parte en modo consulta. No hay memoria compartida automática.
 
 En Equipo, activa propuestas de delegación para pedir al orquestador líneas con el formato /delegar Claude tarea. Puedes ejecutar cada una o aprobar un lote de hasta cuatro. El lote autorizado devuelve las respuestas al orquestador para sintetizarlas. Si existe un borrador o el orquestador está ocupado o fuera de modo consulta, la síntesis queda en la cola. Si alguna subtarea falla no se genera una síntesis parcial automática.
+
+## Oficina
+
+El botón **Oficina** muestra al equipo en una oficina de pixel art. Aparecen las conversaciones con pestaña abierta, sus subtareas pendientes y todo lo que esté en marcha (hasta 24).
+
+- La sala indica el estado: Programadores, turno en curso; Sala de reuniones, espera a sus subtareas; Tu oficina, te necesita (permiso, informe o fallo); Cafetería y Descanso, sin turno activo.
+- Un clic abre su chat, con mensajes e imágenes PNG o JPEG de hasta 2 MB. Lo que escribas durante un turno queda en cola.
+- Pasear, arrastrar, reunir o molestar a un agente es solo visual: nunca detiene ni cambia su trabajo.
+- Los paneles laterales cambian de ancho al arrastrar su borde. El tema, los trajes y los anchos se guardan en este equipo.
 
 ## Datos y límites
 

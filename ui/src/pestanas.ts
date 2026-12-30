@@ -1,6 +1,12 @@
 import { computed, signal } from "@angular/core";
 import { Agent, Chat, Control } from "./control";
-import { Direccion, Disposicion, GruposStore, esDisposicion } from "./grupos";
+import {
+  Direccion,
+  Disposicion,
+  EstadoGrupos,
+  GruposStore,
+  esDisposicion,
+} from "./grupos";
 
 interface Caja {
   left: number;
@@ -11,10 +17,16 @@ interface Caja {
 /** Dónde caería la pestaña que se arrastra. */
 type Destino =
   | { tipo: "barra"; grupo: number; antes?: string; barra: Caja; marca: Caja }
-  | { tipo: "sub"; padre: string; antes?: string; barra: Caja; marca: Caja }
   | { tipo: "borde"; grupo: number; borde: Direccion; zona: Caja }
   | { tipo: "grupo"; grupo: number; zona: Caja; texto: string }
   | { tipo: "nada" };
+
+interface AccionTab {
+  texto: string;
+  tecla?: string;
+  hacer: () => void;
+  no?: boolean;
+}
 
 /** Margen vertical alrededor de la barra que todavía cuenta como barra. */
 const MARGEN_BARRA = 14;
@@ -29,14 +41,15 @@ const TEXTOS = {
 
 /**
  * Pestañas y grupos de Agents, con el comportamiento del editor de Archivos: se reordenan, se
- * llevan a otro grupo o dividen la pantalla al soltarlas en un borde. Una subpestaña arrastrada
- * fuera de su barra se abre como pestaña propia y, al cerrarla, vuelve con su orquestador.
+ * llevan a otro grupo o dividen la pantalla al soltarlas en un borde. Las subpestañas hacen lo mismo,
+ * pero solo dentro de la pestaña de su orquestador: cada una tiene sus propios grupos.
+ *
+ * En los métodos, «padre» es el orquestador cuyos grupos interiores se tocan; vacío, los principales.
  */
 export abstract class Pestanas extends Control {
   readonly grupos = new GruposStore();
-  /** Subtarea que muestra cada pestaña de orquestador. */
-  readonly subvista = signal<Record<string, string>>({});
-  readonly ordenSub = signal<Record<string, string[]>>({});
+  /** Grupos dentro de la pestaña de cada orquestador. */
+  private readonly interiores = new Map<string, GruposStore>();
   readonly fijadas = signal<ReadonlySet<string>>(new Set());
   /** Grupo que muestra el historial en lugar de su pestaña activa. */
   readonly inicioEn = signal<number | null>(null);
@@ -81,15 +94,73 @@ export abstract class Pestanas extends Control {
   chatDe(grupo: number) {
     if (this.inicioEn() === grupo) return undefined;
     const tab = this.tabActiva(grupo);
-    return tab && (this.porId().get(this.subvista()[tab.id]) ?? tab);
+    return tab && (this.subActiva(tab.id, this.focoInterior(tab.id)) ?? tab);
   }
   equipoDe(padre: string) {
-    const orden = this.ordenSub()[padre] ?? [];
+    return this.chats().filter((s) => s.padre === padre);
+  }
+
+  // ---- Grupos interiores ----
+
+  almacen(padre: string): GruposStore {
+    if (!padre) return this.grupos;
+    let g = this.interiores.get(padre);
+    if (!g) this.interiores.set(padre, (g = new GruposStore()));
+    return g;
+  }
+  private focoInterior(padre: string) {
+    const g = this.almacen(padre);
+    const { actual } = g.vista();
+    return g.existe(actual) ? actual : g.enOrden()[0];
+  }
+  /** Una subtarea nueva aparece junto a su orquestador. */
+  private grupoSub(padre: string, id: string) {
+    const g = this.almacen(padre);
+    const { rutas } = g.vista();
+    return rutas.get(id) ?? rutas.get(padre) ?? g.enOrden()[0];
+  }
+  /** Conversaciones de un grupo interior, con el orquestador siempre primero. */
+  subsDe(padre: string, grupo: number): Chat[] {
+    const orden = new Map(
+      this.almacen(padre)
+        .vista()
+        .orden.map((id, i) => [id, i]),
+    );
     const pos = (id: string) =>
-      orden.includes(id) ? orden.indexOf(id) : Infinity;
-    return this.chats()
-      .filter((s) => s.padre === padre)
-      .sort((a, b) => (pos(a.id) === pos(b.id) ? 0 : pos(a.id) - pos(b.id)));
+      id === padre ? -1 : (orden.get(id) ?? orden.size);
+    const p = this.porId().get(padre);
+    return [...(p ? [p] : []), ...this.equipoDe(padre)]
+      .filter((s) => this.grupoSub(padre, s.id) === grupo)
+      .sort((a, b) => pos(a.id) - pos(b.id));
+  }
+  subActiva(padre: string, grupo: number): Chat | undefined {
+    const lista = this.subsDe(padre, grupo);
+    const id = this.almacen(padre).vista().activas.get(grupo);
+    return lista.find((s) => s.id === id) ?? lista[0];
+  }
+  /** Anota el grupo de cada subtarea antes de cambiar la disposición. */
+  private asentar(padre: string) {
+    const g = this.almacen(padre);
+    const ids = [padre, ...this.equipoDe(padre).map((s) => s.id)];
+    const { rutas } = g.vista();
+    for (const id of ids)
+      if (!rutas.has(id)) g.agregar(id, this.grupoSub(padre, id));
+    for (const id of rutas.keys()) if (!ids.includes(id)) g.olvidar(id);
+  }
+  enfocarSub(padre: string, grupo: number) {
+    const g = this.almacen(padre);
+    if (g.vista().actual === grupo) return;
+    this.menu.set("");
+    const s = this.subActiva(padre, grupo);
+    g.enfocar(grupo, s?.id ?? null);
+    if (s) void this.consultar(s.agente);
+    this.guardar();
+  }
+  private grupoEn(id: string, padre: string) {
+    return padre ? this.grupoSub(padre, id) : this.grupos.grupoDe(id);
+  }
+  private listaDe(padre: string, grupo: number) {
+    return padre ? this.subsDe(padre, grupo) : this.tabsDe(grupo);
   }
 
   enfocarGrupo(grupo: number) {
@@ -103,15 +174,11 @@ export abstract class Pestanas extends Control {
 
   /** Abre la conversación donde ya esté, o en el grupo con foco. */
   mostrarChat(s: Chat) {
-    const id = this.tabs().includes(s.id) ? s.id : s.padre || s.id;
+    const id = s.padre || s.id;
     if (!this.tabs().includes(id))
       this.grupos.agregar(id, this.grupos.vista().actual);
-    this.subvista.update((v) => {
-      const n = { ...v };
-      if (id === s.id) delete n[id];
-      else n[id] = s.id;
-      return n;
-    });
+    this.asentar(id);
+    this.almacen(id).enfocar(this.grupoSub(id, s.id), s.id);
     const grupo = this.grupos.grupoDe(id);
     this.grupos.enfocar(grupo, id);
     if (this.inicioEn() === grupo) this.inicioEn.set(null);
@@ -136,77 +203,67 @@ export abstract class Pestanas extends Control {
     while (this.cerradas.length) {
       const s = this.porId().get(this.cerradas.pop()!);
       if (!s || s.archivada || this.tabs().includes(s.id)) continue;
-      if (s.padre) this.moverTab(s.id, this.grupos.vista().actual);
-      else this.abrir(s);
+      this.abrir(s);
       return;
     }
   }
   /** Si la pestaña era la activa de su grupo, pasa el turno a su vecina. */
-  private soltarFoco(id: string) {
-    const grupo = this.grupos.grupoDe(id);
-    if (this.tabActiva(grupo)?.id !== id) return;
-    const lista = this.tabsDe(grupo);
+  private soltarFoco(id: string, padre = "") {
+    const g = this.almacen(padre);
+    const grupo = this.grupoEn(id, padre);
+    const activa = padre
+      ? this.subActiva(padre, grupo)
+      : this.tabActiva(grupo);
+    if (activa?.id !== id) return;
+    const lista = this.listaDe(padre, grupo);
     const i = lista.findIndex((s) => s.id === id);
     const vecina = lista[i + 1] ?? lista[i - 1];
-    if (vecina) this.grupos.enfocar(grupo, vecina.id);
+    if (vecina) g.enfocar(grupo, vecina.id);
   }
   private revisarInicio() {
     const en = this.inicioEn();
     if (en !== null && !this.grupos.existe(en)) this.inicioEn.set(null);
   }
   private bajarTodo() {
-    for (const g of this.grupos.enOrden()) this.bajar(this.chatDe(g)?.id);
+    for (const g of this.grupos.enOrden()) {
+      const p = this.tabActiva(g);
+      if (p)
+        for (const n of this.almacen(p.id).enOrden())
+          this.bajar(this.subActiva(p.id, n)?.id);
+    }
   }
 
-  moverTab(id: string, destino: number, antes?: string) {
+  moverTab(id: string, destino: number, antes?: string, padre = "") {
+    const g = this.almacen(padre);
     const s = this.porId().get(id);
-    if (!s || !this.grupos.existe(destino)) return;
-    if (this.tabs().includes(id) && this.grupos.grupoDe(id) !== destino)
-      this.soltarFoco(id);
-    this.grupos.mover(id, destino, antes);
-    if (s.padre && this.subvista()[s.padre] === id)
-      this.subvista.update((v) => {
-        const n = { ...v };
-        delete n[s.padre!];
-        return n;
-      });
-    if (this.inicioEn() === destino) this.inicioEn.set(null);
-    this.revisarInicio();
+    if (!s || !g.existe(destino)) return;
+    if (padre) this.asentar(padre);
+    if (this.grupoEn(id, padre) !== destino) this.soltarFoco(id, padre);
+    g.mover(id, destino, antes);
+    if (!padre) {
+      if (this.inicioEn() === destino) this.inicioEn.set(null);
+      this.revisarInicio();
+    }
     void this.consultar(s.agente);
     this.guardar();
     this.bajarTodo();
   }
-  puedeDividir(id: string) {
-    return (
-      !this.tabs().includes(id) ||
-      this.tabsDe(this.grupos.grupoDe(id)).length > 1
-    );
+  puedeDividir(id: string, padre = "") {
+    return this.listaDe(padre, this.grupoEn(id, padre)).length > 1;
   }
-  dividirCon(id: string, direccion: Direccion, grupo?: number) {
-    const origen =
-      grupo ??
-      (this.tabs().includes(id)
-        ? this.grupos.grupoDe(id)
-        : this.grupos.vista().actual);
-    if (origen === this.grupos.grupoDe(id) && !this.puedeDividir(id)) return;
-    const nuevo = this.grupos.dividir(origen, direccion);
-    if (nuevo !== undefined) this.moverTab(id, nuevo);
+  dividirCon(id: string, direccion: Direccion, grupo?: number, padre = "") {
+    if (padre) this.asentar(padre);
+    const propio = this.grupoEn(id, padre);
+    const origen = grupo ?? propio;
+    if (origen === propio && !this.puedeDividir(id, padre)) return;
+    const nuevo = this.almacen(padre).dividir(origen, direccion);
+    if (nuevo !== undefined) this.moverTab(id, nuevo, undefined, padre);
   }
-  /** Coloca una subtarea en la barra de su orquestador. */
-  private moverSub(id: string, padre: string, antes?: string) {
-    const ids = this.equipoDe(padre)
-      .map((s) => s.id)
-      .filter((k) => k !== id);
-    const i = antes ? ids.indexOf(antes) : -1;
-    ids.splice(i < 0 ? ids.length : i, 0, id);
-    this.ordenSub.update((v) => ({ ...v, [padre]: ids }));
-    if (this.tabs().includes(id)) {
-      this.soltarFoco(id);
-      this.grupos.olvidar(id);
-      this.revisarInicio();
-    }
-    const s = this.porId().get(id);
-    if (s) this.abrir(s);
+  /** Vuelve a un solo grupo dentro de la pestaña del orquestador. */
+  reunir(padre: string) {
+    this.almacen(padre).unir(this.actual()?.id ?? padre);
+    this.guardar();
+    this.bajarTodo();
   }
   fijar(id: string) {
     this.fijadas.update((f) => {
@@ -223,19 +280,22 @@ export abstract class Pestanas extends Control {
     return "argos.agents.tabs." + this.ws()?.id;
   }
   guardar() {
-    const v = this.grupos.vista();
+    const plano = (v: EstadoGrupos) => ({
+      disposicion: v.disposicion,
+      actual: v.actual,
+      rutas: [...v.rutas],
+      activas: [...v.activas],
+      tabs: v.orden,
+    });
     try {
       localStorage.setItem(
         this.clave(),
         JSON.stringify({
-          tabs: v.orden,
+          ...plano(this.grupos.vista()),
           id: this.seleccion(),
-          disposicion: v.disposicion,
-          actual: v.actual,
-          rutas: [...v.rutas],
-          activas: [...v.activas],
-          sub: this.subvista(),
-          ordenSub: this.ordenSub(),
+          interiores: [...this.interiores]
+            .filter(([p]) => this.porId().has(p))
+            .map(([p, g]) => [p, plano(g.vista())]),
           fijadas: [...this.fijadas()],
         }),
       );
@@ -243,8 +303,7 @@ export abstract class Pestanas extends Control {
   }
   vaciarPestanas() {
     this.grupos.restaurar();
-    this.subvista.set({});
-    this.ordenSub.set({});
+    this.interiores.clear();
     this.fijadas.set(new Set());
     this.inicioEn.set(null);
     this.cerradas = [];
@@ -261,35 +320,43 @@ export abstract class Pestanas extends Control {
       return !!s && !s.archivada && !(s.padre && ver.get(s.padre)?.archivada);
     };
     const lee = (v: unknown) => (Array.isArray(v) ? v : []);
-    const orden = lee(e["tabs"]).filter(vale) as string[];
-    const rutas = new Map<string, number>(
-      lee(e["rutas"]).filter(([id]) => orden.includes(id)),
-    );
-    if (esDisposicion(e["disposicion"])) {
-      for (const id of orden) if (!rutas.has(id)) rutas.set(id, -1);
-      this.grupos.restaurar({
-        disposicion: e["disposicion"],
-        actual: Number(e["actual"]) || 0,
-        rutas,
-        activas: new Map(
-          lee(e["activas"]).filter(([, id]) => orden.includes(id)),
-        ),
-        orden,
-      });
+    const estado = (
+      g: Record<string, any>,
+      cabe: (id: string) => boolean,
+    ): EstadoGrupos | undefined => {
+      if (!esDisposicion(g["disposicion"])) return undefined;
+      return {
+        disposicion: g["disposicion"],
+        actual: Number(g["actual"]) || 0,
+        rutas: new Map(lee(g["rutas"]).filter(([id]) => cabe(id))),
+        activas: new Map(lee(g["activas"]).filter(([, id]) => cabe(id))),
+        orden: lee(g["tabs"]).filter(cabe),
+      };
+    };
+    // Las subtareas que versiones anteriores abrían como pestaña vuelven con su orquestador.
+    const principal = (id: string) => vale(id) && !ver.get(id)!.padre;
+    const orden = lee(e["tabs"]).filter(principal) as string[];
+    const guardado = estado(e, principal);
+    if (guardado) this.grupos.restaurar(guardado);
+    for (const [p, g] of lee(e["interiores"])) {
+      const dentro = estado(
+        g ?? {},
+        (id) => id === p || ver.get(id)?.padre === p,
+      );
+      if (!dentro || !ver.has(p)) continue;
+      this.almacen(p).restaurar(dentro);
+      this.almacen(p).enfocar(this.focoInterior(p), null);
+      const activa = dentro.activas.get(this.focoInterior(p));
+      if (activa) this.almacen(p).enfocar(this.focoInterior(p), activa);
     }
     const primero = this.grupos.enOrden()[0];
     for (const id of orden)
-      if (!this.tabs().includes(id) || !this.grupos.existe(this.grupos.grupoDe(id)))
+      if (
+        !this.grupos.vista().rutas.has(id) ||
+        !this.grupos.existe(this.grupos.grupoDe(id))
+      )
         this.grupos.agregar(id, primero);
     this.fijadas.set(new Set(lee(e["fijadas"]).filter(vale)));
-    this.ordenSub.set(e["ordenSub"] ?? {});
-    this.subvista.set(
-      Object.fromEntries(
-        Object.entries((e["sub"] ?? {}) as Record<string, string>).filter(
-          ([p, h]) => ver.get(h)?.padre === p && !orden.includes(h),
-        ),
-      ),
-    );
     const ultima = ver.get(e["id"]);
     const foco = this.grupos.existe(this.grupos.vista().actual)
       ? this.grupos.vista().actual
@@ -307,10 +374,14 @@ export abstract class Pestanas extends Control {
 
   // ---- Arrastrar ----
 
-  readonly arrastrada = signal<string | null>(null);
+  readonly arrastrada = signal<{ id: string; padre: string } | null>(null);
   readonly puntero = signal({ x: 0, y: 0 });
   readonly destino = signal<Destino>({ tipo: "nada" });
   private limpiar?: () => void;
+  seArrastra(id: string, padre = "") {
+    const a = this.arrastrada();
+    return a?.id === id && a.padre === padre;
+  }
 
   private raiz() {
     return this.host.nativeElement.querySelector(".ag-root") as HTMLElement;
@@ -369,7 +440,7 @@ export abstract class Pestanas extends Control {
     this.separador.set(null);
   }
 
-  iniciarArrastre(ev: PointerEvent, id: string) {
+  iniciarArrastre(ev: PointerEvent, id: string, padre = "") {
     if (
       ev.button !== 0 ||
       !ev.isPrimary ||
@@ -393,81 +464,73 @@ export abstract class Pestanas extends Control {
         )
           return;
         this.menu.set("");
-        this.arrastrada.set(id);
+        this.arrastrada.set({ id, padre });
         this.puntero.set({ x: e.clientX, y: e.clientY });
         this.desplazarBarra(e.clientX, e.clientY);
-        this.destino.set(this.destinoEn(e.clientX, e.clientY, id));
+        this.destino.set(this.destinoEn(e.clientX, e.clientY, id, padre));
       },
       (e) => {
         const arrastraba = this.arrastrada();
         this.arrastrada.set(null);
         this.destino.set({ tipo: "nada" });
         if (e && arrastraba)
-          this.soltar(id, this.destinoEn(e.clientX, e.clientY, id));
+          this.soltar(id, padre, this.destinoEn(e.clientX, e.clientY, id, padre));
       },
     );
   }
-  private soltar(id: string, d: Destino) {
-    if (d.tipo === "barra") this.moverTab(id, d.grupo, d.antes);
-    if (d.tipo === "grupo") this.moverTab(id, d.grupo);
-    if (d.tipo === "borde") this.dividirCon(id, d.borde, d.grupo);
-    if (d.tipo === "sub") this.moverSub(id, d.padre, d.antes);
+  private soltar(id: string, padre: string, d: Destino) {
+    if (d.tipo === "barra") this.moverTab(id, d.grupo, d.antes, padre);
+    if (d.tipo === "grupo") this.moverTab(id, d.grupo, undefined, padre);
+    if (d.tipo === "borde") this.dividirCon(id, d.borde, d.grupo, padre);
   }
-  private secciones() {
+  /** Grupos donde puede caer: los principales o los de la pestaña del orquestador. */
+  private secciones(padre: string) {
     return Array.from(
-      this.host.nativeElement.querySelectorAll("[data-grupo]"),
-    ) as HTMLElement[];
+      this.raiz().querySelectorAll<HTMLElement>(
+        padre ? `[data-interior="${padre}"] [data-subgrupo]` : "[data-grupo]",
+      ),
+    ).map((el) => ({
+      el,
+      grupo: Number(el.dataset[padre ? "subgrupo" : "grupo"]),
+      barra: el.querySelector<HTMLElement>(padre ? ".ag-subrow" : ".ag-bar"),
+    }));
   }
-  private destinoEn(x: number, y: number, id: string): Destino {
-    const s = this.porId().get(id);
-    const secciones = this.secciones();
+  private destinoEn(
+    x: number,
+    y: number,
+    id: string,
+    padre: string,
+  ): Destino {
+    const secciones = this.secciones(padre);
     const en = (r: Caja, m = 0) =>
       x >= r.left &&
       x <= r.left + r.width &&
       y >= r.top - m &&
       y <= r.top + r.height + m;
-    if (s?.padre)
-      for (const el of secciones) {
-        const sub = el.querySelector<HTMLElement>(
-          `[data-subbarra="${s.padre}"]`,
-        );
-        const r = sub?.getBoundingClientRect();
-        if (!sub || !r || !en(r)) continue;
-        const { antes, marca } = this.insercion(
-          sub,
-          r,
-          x,
-          this.equipoDe(s.padre)
-            .map((h) => h.id)
-            .filter((k) => k !== id),
-        );
-        return { tipo: "sub", padre: s.padre, antes, barra: r, marca };
-      }
-    for (const el of secciones) {
-      const barra = el.querySelector<HTMLElement>(".ag-bar");
+    for (const { grupo, barra } of secciones) {
       const r = barra?.getBoundingClientRect();
       if (!barra || !r || !en(r, MARGEN_BARRA)) continue;
-      const grupo = Number(el.dataset["grupo"]);
-      const lista = this.tabsDe(grupo)
+      const lista = this.listaDe(padre, grupo)
         .map((t) => t.id)
         .filter((k) => k !== id);
-      const fijas = lista.filter((k) => this.fijadas().has(k)).length;
+      // Delante van las fijadas o, en una pestaña, su orquestador.
+      const delante = (k: string) =>
+        padre ? k === padre : this.fijadas().has(k);
+      const n = lista.filter(delante).length;
       const { antes, marca } = this.insercion(barra, r, x, lista, (i) =>
-        this.fijadas().has(id) ? Math.min(i, fijas) : Math.max(i, fijas),
+        delante(id) ? Math.min(i, n) : Math.max(i, n),
       );
       return { tipo: "barra", grupo, antes, barra: r, marca };
     }
-    for (const el of secciones) {
+    for (const { el, grupo } of secciones) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height || !en(r)) continue;
-      const grupo = Number(el.dataset["grupo"]);
-      const abierta = this.tabs().includes(id);
-      const propio = abierta && this.grupos.grupoDe(id) === grupo;
+      const propio = this.grupoEn(id, padre) === grupo;
       const dx = (r.right - x) / r.width,
         dy = (r.bottom - y) / r.height;
       if (dx < BORDE || dy < BORDE) {
         // Dividir el propio grupo con su única pestaña lo dejaría vacío.
-        if (propio && this.tabsDe(grupo).length <= 1) return { tipo: "nada" };
+        if (propio && !this.puedeDividir(id, padre)) return { tipo: "nada" };
         const { left, top, width, height } = r;
         return dx < dy
           ? {
@@ -488,9 +551,7 @@ export abstract class Pestanas extends Control {
         tipo: "grupo",
         grupo,
         zona: r,
-        texto: abierta
-          ? "Soltar para mover a este grupo"
-          : "Soltar para abrir como pestaña",
+        texto: "Soltar para mover a este grupo",
       };
     }
     return { tipo: "nada" };
@@ -542,7 +603,7 @@ export abstract class Pestanas extends Control {
   readonly guia = computed(() => {
     const d = this.destino();
     if (!this.arrastrada()) return null;
-    if (d.tipo === "barra" || d.tipo === "sub")
+    if (d.tipo === "barra")
       return { barra: this.local(d.barra), marca: this.local(d.marca) };
     if (d.tipo === "borde")
       return { zona: this.local(d.zona), texto: TEXTOS[d.borde] };
@@ -551,7 +612,7 @@ export abstract class Pestanas extends Control {
     return null;
   });
   readonly fantasma = computed(() => {
-    const s = this.porId().get(this.arrastrada() ?? "");
+    const s = this.porId().get(this.arrastrada()?.id ?? "");
     if (!s) return null;
     const { x, y } = this.puntero();
     const c = this.local({ left: x + 12, top: y + 12, width: 0, height: 0 });
@@ -561,14 +622,18 @@ export abstract class Pestanas extends Control {
   // ---- Separadores entre grupos ----
 
   readonly separador = signal<{
+    padre: string;
     camino: string;
     eje: "x" | "y";
     proporcion: number;
   } | null>(null);
-  plantilla(n: Disposicion, camino: string) {
+  plantilla(n: Disposicion, camino: string, padre: string) {
     if ("grupo" in n) return "";
     const s = this.separador();
-    const p = s?.camino === camino ? s.proporcion : (n.proporcion ?? 0.5);
+    const p =
+      s?.camino === camino && s.padre === padre
+        ? s.proporcion
+        : (n.proporcion ?? 0.5);
     return `minmax(0, ${p}fr) 1px minmax(0, ${1 - p}fr)`;
   }
   private medidas(el: HTMLElement, n: Disposicion) {
@@ -585,7 +650,12 @@ export abstract class Pestanas extends Control {
     const n = Math.min(Math.max(primero, minimo), total - minimo) / total;
     return Math.round(n * 1000) / 1000;
   }
-  iniciarSeparador(ev: PointerEvent, n: Disposicion, camino: string) {
+  iniciarSeparador(
+    ev: PointerEvent,
+    n: Disposicion,
+    camino: string,
+    padre: string,
+  ) {
     if (ev.button !== 0) return;
     ev.preventDefault();
     const m = this.medidas(ev.currentTarget as HTMLElement, n);
@@ -595,6 +665,7 @@ export abstract class Pestanas extends Control {
       ev,
       (e) =>
         this.separador.set({
+          padre,
           camino,
           eje: m.eje,
           proporcion: this.proporcion(
@@ -606,15 +677,20 @@ export abstract class Pestanas extends Control {
       (e) => {
         const s = this.separador();
         this.separador.set(null);
-        if (e && s) this.repartir(camino, s.proporcion);
+        if (e && s) this.repartir(camino, s.proporcion, padre);
       },
     );
   }
-  repartir(camino: string, proporcion: number | null) {
-    this.grupos.redimensionar(camino, proporcion);
+  repartir(camino: string, proporcion: number | null, padre: string) {
+    this.almacen(padre).redimensionar(camino, proporcion);
     this.guardar();
   }
-  tecladoSeparador(ev: KeyboardEvent, n: Disposicion, camino: string) {
+  tecladoSeparador(
+    ev: KeyboardEvent,
+    n: Disposicion,
+    camino: string,
+    padre: string,
+  ) {
     const m = this.medidas(ev.currentTarget as HTMLElement, n);
     const i = (
       m.eje === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"]
@@ -624,15 +700,19 @@ export abstract class Pestanas extends Control {
     this.repartir(
       camino,
       this.proporcion(m.primero + (i ? PASO : -PASO), m.total, MINIMO[m.eje]),
+      padre,
     );
   }
 
   // ---- Menú contextual y teclado ----
 
-  readonly menuTab = signal<{ id: string; left: number; top: number } | null>(
-    null,
-  );
-  abrirMenuTab(ev: Event, id: string) {
+  readonly menuTab = signal<{
+    id: string;
+    padre: string;
+    left: number;
+    top: number;
+  } | null>(null);
+  abrirMenuTab(ev: Event, id: string, padre = "") {
     ev.preventDefault();
     ev.stopPropagation();
     this.menu.set("");
@@ -647,6 +727,7 @@ export abstract class Pestanas extends Control {
     const raiz = this.raiz().getBoundingClientRect();
     this.menuTab.set({
       id,
+      padre,
       left: Math.max(4, Math.min(c.left, raiz.width - 230)),
       top: Math.max(4, Math.min(c.top, raiz.height - 290)),
     });
@@ -655,42 +736,45 @@ export abstract class Pestanas extends Control {
     );
   }
   cerrarMenuTab(enfocar = false) {
-    const id = this.menuTab()?.id;
+    const m = this.menuTab();
     this.menuTab.set(null);
-    if (enfocar && id) this.enfocarTab(id);
+    if (enfocar && m) this.enfocarTab(m.id, m.padre);
   }
-  accionesTab(id: string) {
-    const abierta = this.tabs().includes(id);
+  accionesTab(id: string, padre = ""): AccionTab[] {
     const s = this.porId().get(id);
-    const lista = abierta
-      ? this.tabsDe(this.grupos.grupoDe(id)).map((t) => t.id)
-      : [];
+    const no = !this.puedeDividir(id, padre);
+    const dividir: AccionTab[] = [
+      {
+        texto: "Dividir a la derecha",
+        hacer: () => this.dividirCon(id, "derecha", undefined, padre),
+        no,
+      },
+      {
+        texto: "Dividir abajo",
+        hacer: () => this.dividirCon(id, "abajo", undefined, padre),
+        no,
+      },
+    ];
+    const renombrar: AccionTab = {
+      texto: "Renombrar",
+      tecla: "F2",
+      hacer: () => s && this.editarNombre(s),
+    };
+    if (padre)
+      return [
+        ...dividir,
+        {
+          texto: "Reunir en un grupo",
+          hacer: () => this.reunir(padre),
+          no: this.almacen(padre).enOrden().length < 2,
+        },
+        ...(id === padre ? [] : [renombrar]),
+      ];
+    const lista = this.tabsDe(this.grupos.grupoDe(id)).map((t) => t.id);
     const libres = (ids: string[]) =>
       ids.filter((k) => !this.fijadas().has(k));
     const otras = libres(lista.filter((k) => k !== id));
     const derecha = libres(lista.slice(lista.indexOf(id) + 1));
-    const dividir = this.puedeDividir(id);
-    const comunes = [
-      {
-        texto: "Dividir a la derecha",
-        hacer: () => this.dividirCon(id, "derecha"),
-        no: !dividir,
-      },
-      {
-        texto: "Dividir abajo",
-        hacer: () => this.dividirCon(id, "abajo"),
-        no: !dividir,
-      },
-      { texto: "Renombrar", tecla: "F2", hacer: () => s && this.editarNombre(s) },
-    ];
-    if (!abierta)
-      return [
-        {
-          texto: "Abrir como pestaña",
-          hacer: () => this.moverTab(id, this.grupos.vista().actual),
-        },
-        ...comunes,
-      ];
     return [
       { texto: "Cerrar", tecla: "⌘W", hacer: () => this.cerrar(id) },
       {
@@ -708,8 +792,9 @@ export abstract class Pestanas extends Control {
         texto: this.fijadas().has(id) ? "Desfijar pestaña" : "Fijar pestaña",
         hacer: () => this.fijar(id),
       },
-      ...comunes,
-    ] as { texto: string; tecla?: string; hacer: () => void; no?: boolean }[];
+      ...dividir,
+      renombrar,
+    ];
   }
   tecladoMenu(ev: KeyboardEvent) {
     ev.stopPropagation();
@@ -728,29 +813,35 @@ export abstract class Pestanas extends Control {
     const i = b.indexOf(ev.target as HTMLElement);
     b[(i + (ev.key === "ArrowDown" ? 1 : -1) + b.length) % b.length]?.focus();
   }
-  private enfocarTab(id: string) {
+  private enfocarTab(id: string, padre = "") {
+    const zona = padre ? `[data-interior="${padre}"]` : ".ag-bar";
     setTimeout(() =>
-      this.raiz().querySelector<HTMLElement>(`[data-tab="${id}"]`)?.focus(),
+      this.raiz()
+        .querySelector<HTMLElement>(`${zona} [data-tab="${id}"]`)
+        ?.focus(),
     );
   }
-  tecladoTab(ev: KeyboardEvent, s: Chat, lista: Chat[]) {
+  tecladoTab(ev: KeyboardEvent, s: Chat, lista: Chat[], padre = "") {
     if (ev.target !== ev.currentTarget) return;
     const i = lista.findIndex((t) => t.id === s.id);
     if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
       const paso = ev.key === "ArrowRight" ? 1 : -1;
       const otra = lista[(i + paso + lista.length) % lista.length];
       this.abrir(otra);
-      this.enfocarTab(otra.id);
+      this.enfocarTab(otra.id, padre);
     } else if (ev.key === "Enter" || ev.key === " ") this.abrir(s);
-    else if (ev.key === "F2") this.editarNombre(s);
-    else if (ev.key === "Delete" || ev.key === "Backspace") this.cerrar(s.id);
+    else if (ev.key === "F2" && s.id !== padre) this.editarNombre(s);
+    else if (!padre && (ev.key === "Delete" || ev.key === "Backspace"))
+      this.cerrar(s.id);
     else if ((ev.key === "F10" && ev.shiftKey) || ev.key === "ContextMenu")
-      this.abrirMenuTab(ev, s.id);
+      this.abrirMenuTab(ev, s.id, padre);
     else return;
     ev.preventDefault();
   }
   /** Atajos con el foco dentro de Agents, los mismos que en Archivos. */
   atajos(ev: KeyboardEvent) {
+    // Las pestañas quedan debajo de la oficina: no se tocan sin verlas.
+    if (this.oficina()) return;
     const grupo = this.grupos.vista().actual;
     const activa = this.tabActiva(grupo);
     if (ev.metaKey && !ev.altKey && !ev.ctrlKey && ev.code === "KeyW") {

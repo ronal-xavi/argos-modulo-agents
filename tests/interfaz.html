@@ -327,6 +327,10 @@
       };
       await montar();
       const pest = (id) => q(`.ag-tab[data-tab="${id}"]`);
+      const subs = () =>
+        [...document.querySelectorAll("[data-subgrupo]")].map((g) =>
+          [...g.querySelectorAll(".ag-subtab")].map((t) => t.dataset.tab).join(),
+        );
       const ids = (s) =>
         [...document.querySelectorAll(s)].map((t) => t.dataset.tab).join();
       const grupos = () =>
@@ -388,17 +392,23 @@
         throw Error("Herramientas repetidas");
       let s2 = caja('.ag-subtab[data-tab="h1"]');
       await arrastrar("h2", s2.left + 3, s2.top + 9);
-      igual(ids(".ag-subtab"), "h2,h1", "Reordenar subpestañas");
-      c = caja("[data-grupo]");
+      igual(subs(), ["a,h2,h1", ""], "Reordenar subpestañas");
+      await arrastrar("h1", caja('.ag-bar [data-tab="b"]').left + 5, 15);
+      c = [...document.querySelectorAll("[data-grupo]")][1].getBoundingClientRect();
+      await arrastrar("h1", c.left + c.width / 2, c.top + 300);
+      igual(ultimoTexto, "", "Sin zona fuera de su pestaña");
+      igual(grupos(), ["a", "b"], "Una subpestaña no sale de su pestaña");
+      igual(subs(), ["a,h2,h1", ""], "Sigue con su orquestador");
+      c = caja("[data-interior]");
       await arrastrar("h1", c.left + c.width / 2, c.bottom - 30);
       igual(ultimoTexto, "Soltar para dividir hacia abajo", "Zona inferior");
-      igual(grupos(), ["a", "h1", "b"], "Subpestaña a grupo propio");
+      igual(grupos(), ["a", "b"], "Las pestañas principales no cambian");
+      igual(subs(), ["a,h2", "h1", ""], "Dividir dentro de la pestaña");
       await montar();
-      igual(grupos(), ["a", "h1", "b"], "Recordar los grupos");
-      igual(ids(".ag-subtab"), "h2,h1", "Recordar subpestañas");
+      igual(subs(), ["a,h2", "h1", ""], "Recordar los grupos interiores");
       s2 = caja(".ag-subrow");
       await arrastrar("h1", s2.right - 90, s2.top + 9);
-      igual(grupos(), ["a", "b"], "Devolver al orquestador");
+      igual(subs(), ["a,h2,h1", ""], "Volver junto al orquestador");
       c = [...document.querySelectorAll("[data-grupo]")][1].getBoundingClientRect();
       await arrastrar("a", c.left + 60, c.top + 200);
       igual(grupos(), ["b,a"], "Un grupo vacío desaparece");
@@ -424,6 +434,111 @@
       );
       await wait();
       igual(grupos(), ["b"], "Cerrar con el teclado");
+      // Una subtarea que la 0.4 abrió como pestaña vuelve con su orquestador.
+      localStorage.setItem(
+        "argos.agents.tabs.demo",
+        JSON.stringify({
+          tabs: ["a", "h1"],
+          id: "h1",
+          disposicion: {
+            direccion: "derecha",
+            primero: { grupo: 0 },
+            segundo: { grupo: 1 },
+          },
+          actual: 1,
+          rutas: [["a", 0], ["h1", 1]],
+          activas: [[0, "a"], [1, "h1"]],
+        }),
+      );
+      await montar();
+      igual(grupos(), ["a"], "Migrar pestañas de la 0.4");
+      igual(q("[data-chat]").dataset.chat, "h1", "Conservar la abierta");
+      // Oficina: refleja las conversaciones y no toca las pestañas de debajo.
+      const equipo = () =>
+        [...document.querySelectorAll(".of-agente b")]
+          .map((b) => b.textContent)
+          .sort()
+          .join();
+      const pulsar = async (s, t) => {
+        const b = [...document.querySelectorAll(s)].find((b) =>
+          (b.title + b.textContent).includes(t),
+        );
+        if (!b) throw Error("Falta " + s + " " + t);
+        b.click();
+        await wait();
+        await wait();
+      };
+      const pausa = () => new Promise((r) => setTimeout(r, 700));
+      // Con tiempo virtual, Chrome no entrega cuadros de animación.
+      window.requestAnimationFrame = (f) =>
+        setTimeout(() => f(performance.now()), 50);
+      window.cancelAnimationFrame = clearTimeout;
+      // Un proveedor externo pide permiso en cada turno.
+      chats.find((c) => c.id === "h2").agente = "Gemini";
+      await montar();
+      await pulsar(".ag-quick", "Oficina");
+      igual(equipo(), "Tarea a,Tarea h1,Tarea h2", "Equipo de la oficina");
+      igual(q(".ag-lienzo").inert, true, "Conversaciones inertes");
+      q("[data-grupo]").dispatchEvent(
+        new KeyboardEvent("keydown", {
+          code: "KeyW",
+          key: "w",
+          metaKey: true,
+          bubbles: true,
+        }),
+      );
+      await wait();
+      igual(grupos(), ["a"], "Atajos quietos en la oficina");
+      await pulsar(".of-agente", "Tarea h1");
+      if (!q(".of-chat ag-md")?.textContent.includes("Listo h1"))
+        throw Error("Chat de la oficina");
+      await pulsar(".of-aviso button", "Aprobar informe");
+      await pulsar(".of-chat header button", "Cerrar");
+      await pausa();
+      igual(equipo(), "Tarea a,Tarea h2", "Informe aprobado");
+      await pulsar(".of-agente", "Tarea h2");
+      const escribirChat = async (t) => {
+        const campo = q(".of-chat textarea");
+        campo.value = t;
+        campo.dispatchEvent(new Event("input", { bubbles: true }));
+        await pulsar(".of-chat form .principal", "Enviar");
+      };
+      await escribirChat("Hola");
+      await pausa();
+      igual(!!q(".ag-info"), false, "Permiso sin abrir el panel");
+      igual(
+        q(".of-chat header small").textContent.includes("Espera tu permiso"),
+        true,
+        "Pide permiso",
+      );
+      await pulsar(".of-aviso button", "Permitir");
+      await pausa();
+      igual(chats.find((c) => c.id === "h2").mensajes.length, 4, "Envío");
+      igual(q(".of-chat textarea").value, "", "Borrador limpio");
+      chats.find((c) => c.id === "h2").ocupado = true;
+      eventos.fin({ id: "h2", workspace: "demo", guardado: true });
+      await pausa();
+      await escribirChat("Después");
+      igual(
+        q(".of-chat form small").textContent,
+        "1 mensaje en cola",
+        "Cola de la oficina",
+      );
+      chats.find((c) => c.id === "h2").ocupado = false;
+      await pulsar(".of-chat header button", "Cambiar traje");
+      await pulsar(".of-vestidor button", "Pirata");
+      await montar();
+      if (!q("ag-oficina")) throw Error("Oficina al volver");
+      igual(
+        JSON.parse(localStorage.getItem("argos.agents.oficina")).trajes,
+        { h2: "pirata" },
+        "Traje recordado",
+      );
+      await pulsar(".of-agente", "Tarea h2");
+      await pulsar(".of-chat header button", "Abrir la conversación");
+      if (q("ag-oficina") || q(".ag-lienzo").inert)
+        throw Error("Volver a las conversaciones");
+      igual(q("[data-chat]").dataset.chat, "h2", "Conversación completa");
       document.body.insertAdjacentHTML(
         "beforeend",
         "<strong>QA " + "OK</strong>",

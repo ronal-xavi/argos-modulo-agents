@@ -1,5 +1,6 @@
 import { inject, signal, ElementRef, Signal } from "@angular/core";
 import { ARGOS, ErrorArgos } from "@argos/ui";
+import { guardarPreferencias } from "./oficina/preferencias";
 export type Agent = "Codex" | "Claude" | "Gemini" | "OpenCode";
 export interface Opciones {
   modo: string;
@@ -255,8 +256,30 @@ export abstract class Control {
   solicitudes = signal<
     { id: string; texto: string; responder: (ok: boolean) => void }[]
   >([]);
+  /** Vista de pixel art del equipo, por encima de las conversaciones. */
+  oficina = signal(false);
+  /** Turnos que fallaron y que la persona todavía no ha mirado. */
+  fallosNuevos = new Set<string>();
+  private quedarse = false;
+  verOficina(si: boolean) {
+    if (this.quedarse || this.oficina() === si) return;
+    this.oficina.set(si);
+    this.menu.set("");
+    if (si) this.panel.set("");
+    guardarPreferencias({ abierta: si });
+  }
+  /** Lo que se envía desde la oficina no la cierra, aunque abra una subtarea. */
+  desdeOficina<T>(hacer: () => T): T {
+    this.quedarse = true;
+    try {
+      return hacer();
+    } finally {
+      this.quedarse = false;
+    }
+  }
   solicitar(s: Chat, texto: string) {
-    this.panel.set("Aprobaciones");
+    // En la oficina, el agente se acerca al escritorio a pedir permiso.
+    if (!this.oficina()) this.panel.set("Aprobaciones");
     return new Promise<boolean>((responder) =>
       this.solicitudes.update((a) => [...a, { id: s.id, texto, responder }]),
     );
@@ -328,6 +351,7 @@ export abstract class Control {
     minimal: "Mínimo",
     none: "Sin esfuerzo",
   };
+  abstract readonly pendientes: Set<string>;
   abstract abrir(s: Chat): void;
   abstract refrescar(fin?: string): Promise<void>;
   abstract enviar(s: Chat): Promise<void>;

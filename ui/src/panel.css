@@ -1322,10 +1322,14 @@ button.primary {
 
 /* Pestañas y grupos: el mismo comportamiento y aspecto que el editor de Archivos. */
 .ag-editor {
+  position: relative;
   flex: 1;
   display: flex;
   min-width: 0;
   min-height: 0;
+}
+.ag-lienzo {
+  display: contents;
 }
 .ag-root > .ag-body {
   position: relative;
@@ -1420,8 +1424,10 @@ button.primary {
   color: var(--fg);
   box-shadow: inset 0 2px var(--faint);
 }
-.ag-root .ag-grupo:only-child .ag-tab[aria-selected="true"],
-.ag-root .ag-grupo.foco .ag-tab[aria-selected="true"] {
+.ag-root .ag-grupo:only-child > .ag-bar .ag-tab[aria-selected="true"],
+.ag-root .ag-grupo.foco > .ag-bar .ag-tab[aria-selected="true"],
+.ag-root .ag-subgrupo:only-child .ag-subtab[aria-selected="true"],
+.ag-root .ag-subgrupo.foco .ag-subtab[aria-selected="true"] {
   box-shadow: inset 0 2px var(--accent);
 }
 .ag-root .ag-tab:focus-visible {
@@ -1470,9 +1476,11 @@ button.primary {
 .ag-root .ag-subtab {
   padding: 0 12px;
 }
-.ag-root .ag-subtab.fuera {
-  opacity: 0.6;
-  font-style: italic;
+.ag-interior {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
 }
 .hecho {
   width: 14px;

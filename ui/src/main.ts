@@ -12,10 +12,12 @@ import { registrarModulo } from "@argos/ui";
 
 import { NgTemplateOutlet } from "@angular/common";
 import { Chat, Agent } from "./control";
+import { Oficina } from "./oficina/oficina";
+import { leerPreferencias } from "./oficina/preferencias";
 import { Pestanas } from "./pestanas";
 @Component({
   selector: "ag-panel",
-  imports: [ImagenGenerada, Markdown, NgTemplateOutlet],
+  imports: [ImagenGenerada, Markdown, NgTemplateOutlet, Oficina],
   templateUrl: "./panel.html",
   styleUrl: "./panel.css",
 })
@@ -86,18 +88,21 @@ class Agents extends Pestanas {
       /^\/delegar (Codex|Claude|Gemini|OpenCode) (.+)/i.exec(l),
     );
     if (tareas.some((t) => !t)) return;
-    const hijas = tareas.map((t) => {
-      const h = this.crear(this.identificar(t![1]), s.id);
-      this.notas[h.id] = "Tarea delegada por el orquestador.\n" + t![2];
-      return h;
-    });
+    // El reparto es automático: si se está mirando la oficina, se queda abierta.
+    const hijas = this.desdeOficina(() =>
+      tareas.map((t) => {
+        const h = this.crear(this.identificar(t![1]), s.id);
+        this.notas[h.id] = "Tarea delegada por el orquestador.\n" + t![2];
+        return h;
+      }),
+    );
     const lote = {
       padre: s.id,
       pendientes: new Set(hijas.map((h) => h.id)),
       resultados: [] as string[],
     };
     this.lotes.set(s.id, lote);
-    this.abrir(s);
+    this.desdeOficina(() => this.abrir(s));
     await Promise.all(hijas.map((h) => this.enviar(h)));
     if (epoca === this.epoca && hijas.some((h) => this.notas[h.id])) {
       this.lotes.delete(s.id);
@@ -107,6 +112,8 @@ class Agents extends Pestanas {
     }
   }
   finalizar(s: Chat) {
+    if (s.fallo && s.fallo !== "Cancelado") this.fallosNuevos.add(s.id);
+    else this.fallosNuevos.delete(s.id);
     void this.consultar(s.agente, true);
     if (s.padre) {
       this.avisar(
@@ -237,6 +244,7 @@ class Agents extends Pestanas {
   cargar() {
     this.finales.clear();
     this.lotes.clear();
+    this.fallosNuevos.clear();
     this.reset();
     this.revision++;
     this.chats.set([]);
@@ -278,7 +286,10 @@ class Agents extends Pestanas {
       if (cambio) this.recordar();
       this.chats.set([...nuevos, ...lista]);
       if (this.cargando()) {
+        // Recuperar abre la última conversación, que cerraría la oficina.
+        const { abierta } = leerPreferencias();
         this.recuperar(lista);
+        if (abierta) this.verOficina(true);
         if (!this.seleccion() && !this.externo(this.proveedor()))
           void this.historialCli(this.proveedor());
       }
@@ -297,6 +308,7 @@ class Agents extends Pestanas {
     }
   }
   inicio() {
+    this.verOficina(false);
     this.archivadas.set(false);
     this.renombrando.set("");
     this.menu.set("");
@@ -309,6 +321,8 @@ class Agents extends Pestanas {
     this.guardar();
   }
   abrir(s: Chat) {
+    this.verOficina(false);
+    this.fallosNuevos.delete(s.id);
     this.menu.set("");
     this.panel.set("");
     void this.consultar(s.agente);

@@ -16,5 +16,5 @@
     "strictTemplates": true,
     "strictInjectionParameters": true
   },
-  "files": ["src/main.ts"]
+  "files": ["src/main.ts", "src/oficina/webp.d.ts"]
 }

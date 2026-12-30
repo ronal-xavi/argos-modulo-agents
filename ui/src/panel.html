@@ -15,6 +15,20 @@
         d="M20 11 11 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"
       />
     </symbol>
+    <symbol id="aa-ag-oficina" viewBox="0 0 24 24">
+      <path d="M3 21V8l9-5 9 5v13zM3 13h18M9 21v-4h6v4M8 9.5h2m4 0h2" />
+    </symbol>
+    <symbol id="aa-ag-chats" viewBox="0 0 24 24">
+      <path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5" />
+    </symbol>
+    <symbol id="aa-ag-traje" viewBox="0 0 24 24">
+      <path
+        d="M3 17c4 2.6 14 2.6 18 0M7 17.6 8.4 7c.4-2.4 6.8-2.4 7.2 0L17 17.6M7.5 13.5c3 1.2 6 1.2 9 0"
+      />
+    </symbol>
+    <symbol id="aa-ag-ampliar" viewBox="0 0 24 24">
+      <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />
+    </symbol>
     <symbol id="aa-ag-pause" viewBox="0 0 24 24">
       <path d="M8 5v14M16 5v14" stroke-width="4" />
     </symbol>
@@ -150,12 +164,17 @@
   } @else {
   <div class="body ag-body">
     <div class="ag-editor">
-      <ng-container
-        *ngTemplateOutlet="
-          rama;
-          context: { $implicit: grupos.vista().disposicion, camino: '' }
-        "
-      />
+      <div class="ag-lienzo" [attr.inert]="oficina() ? '' : null">
+        <ng-container
+          *ngTemplateOutlet="
+            rama;
+            context: { $implicit: grupos.vista().disposicion, camino: '', p: '' }
+          "
+        />
+      </div>
+      @if (oficina()) {
+      <ag-oficina [panel]="this" />
+      }
     </div>
     @if (panel() && actual(); as s) {
     <div role="complementary" class="ag-info">
@@ -508,7 +527,7 @@
     [style.top.px]="m.top"
     (keydown)="tecladoMenu($event)"
   >
-    @for (a of accionesTab(m.id); track a.texto) {
+    @for (a of accionesTab(m.id, m.padre); track a.texto) {
     <button
       role="menuitem"
       [disabled]="a.no"
@@ -583,8 +602,35 @@
   }
 </ng-template>
 
-<ng-template #rama let-n let-camino="camino">
-  @if (n.grupo !== undefined) {
+<ng-template #rama let-n let-camino="camino" let-p="p">
+  @if (n.grupo !== undefined && p) {
+  <section
+    class="ag-pane ag-grupo ag-subgrupo"
+    [attr.data-subgrupo]="n.grupo"
+    [class.foco]="
+      almacen(p).vista().actual === n.grupo && almacen(p).enOrden().length > 1
+    "
+    (pointerdown)="enfocarSub(p, n.grupo)"
+    (focusin)="enfocarSub(p, n.grupo)"
+  >
+    @if (subActiva(p, n.grupo); as s) {
+    <section
+      class="pane ag-pane ag-chat"
+      [class.claude]="lectura() !== 'Argos'"
+      [style.--letra]="letra()"
+      [style.--ancho]="ancho()"
+      [attr.data-chat]="s.id"
+    >
+      <ng-container
+        *ngTemplateOutlet="
+          conversacion;
+          context: { $implicit: s, p, g: n.grupo }
+        "
+      />
+    </section>
+    }
+  </section>
+  } @else if (n.grupo !== undefined) {
   <section
     class="ag-pane ag-grupo"
     [attr.data-grupo]="n.grupo"
@@ -606,7 +652,7 @@
             tabActiva(n.grupo)?.id === p.id && inicioEn() !== n.grupo
           "
           [class.fijada]="fijadas().has(p.id)"
-          [class.arrastrada]="arrastrada() === p.id"
+          [class.arrastrada]="seArrastra(p.id)"
           [title]="titulo(p)"
           (pointerdown)="iniciarArrastre($event, p.id)"
           (click)="renombrando() !== p.id && abrir(p)"
@@ -670,6 +716,14 @@
       }
       <span class="grow"></span>
       @if (esquina() === n.grupo) {
+    <button
+      class="ag-quick"
+      title="Ver al equipo en la oficina"
+      (click)="verOficina(true)"
+    >
+      <svg aria-hidden="true"><use href="#aa-ag-oficina" /></svg
+      ><span>Oficina</span>
+    </button>
     @if (actual(); as s) {
     <button
       class="ag-quick"
@@ -715,21 +769,19 @@
     }
       }
     </div>
-    @if (chatDe(n.grupo); as s) {
-    <section
-      class="pane ag-pane ag-chat"
-      [class.claude]="lectura() !== 'Argos'"
-      [style.--letra]="letra()"
-      [style.--ancho]="ancho()"
-      [attr.data-chat]="s.id"
-    >
+    @if (inicioEn() !== n.grupo && tabActiva(n.grupo); as t) {
+    <div class="ag-interior" [attr.data-interior]="t.id">
       <ng-container
         *ngTemplateOutlet="
-          conversacion;
-          context: { $implicit: s, g: n.grupo }
+          rama;
+          context: {
+            $implicit: almacen(t.id).vista().disposicion,
+            camino: '',
+            p: t.id
+          }
         "
       />
-    </section>
+    </div>
     } @else {
     <ng-container *ngTemplateOutlet="historia" />
     }
@@ -739,16 +791,16 @@
     class="ag-division"
     [class.vertical]="n.direccion === 'abajo'"
     [style.grid-template-columns]="
-      n.direccion === 'abajo' ? null : plantilla(n, camino)
+      n.direccion === 'abajo' ? null : plantilla(n, camino, p)
     "
     [style.grid-template-rows]="
-      n.direccion === 'abajo' ? plantilla(n, camino) : null
+      n.direccion === 'abajo' ? plantilla(n, camino, p) : null
     "
   >
     <ng-container
       *ngTemplateOutlet="
         rama;
-        context: { $implicit: n.primero, camino: camino + 'p' }
+        context: { $implicit: n.primero, camino: camino + 'p', p }
       "
     />
     <div
@@ -757,58 +809,60 @@
       tabindex="0"
       title="Arrastra para cambiar el tamaño. Doble clic: repartir por igual."
       aria-label="Tamaño de los grupos"
-      [class.on]="separador()?.camino === camino"
+      [class.on]="separador()?.camino === camino && separador()?.padre === p"
       [attr.aria-orientation]="
         n.direccion === 'abajo' ? 'horizontal' : 'vertical'
       "
       [attr.aria-valuenow]="((n.proporcion ?? 0.5) * 100).toFixed(0)"
-      (pointerdown)="iniciarSeparador($event, n, camino)"
-      (dblclick)="repartir(camino, null)"
-      (keydown)="tecladoSeparador($event, n, camino)"
+      (pointerdown)="iniciarSeparador($event, n, camino, p)"
+      (dblclick)="repartir(camino, null, p)"
+      (keydown)="tecladoSeparador($event, n, camino, p)"
     ></div>
     <ng-container
       *ngTemplateOutlet="
         rama;
-        context: { $implicit: n.segundo, camino: camino + 's' }
+        context: { $implicit: n.segundo, camino: camino + 's', p }
       "
     />
   </div>
   }
 </ng-template>
 
-<ng-template #conversacion let-c let-g="g">
+<ng-template #conversacion let-c let-p="p" let-g="g">
 @let s = comoChat(c);
-      @if (tabActiva(g); as p) { @if (!p.padre && equipoDe(p.id).length) {
-      <div class="ag-subrow team" [attr.data-subbarra]="p.id">
+      @if (equipoDe(p).length) {
+      <div class="ag-subrow team">
         <svg aria-hidden="true"><use href="#aa-branch" /></svg>
-        <button [attr.aria-pressed]="!s.padre" (click)="abrir(p)">
-          <span [class]="'ag-logo ' + p.agente.toLowerCase()"
-            ><svg aria-hidden="true">
-              <use [attr.href]="'#aa-' + logos[p.agente]" /></svg></span
-          >Orquestador
-        </button>
-        <div class="ag-subtabs" role="tablist" aria-label="Subtareas">
-          @for (h of equipoDe(p.id); track h.id) {
+        <div
+          class="ag-subtabs"
+          role="tablist"
+          aria-label="Orquestador y subtareas"
+        >
+          @for (h of subsDe(p, g); track h.id) {
           <div
             class="ag-tab ag-subtab"
             role="tab"
             [attr.data-tab]="h.id"
             [tabIndex]="h.id === s.id ? 0 : -1"
             [attr.aria-selected]="h.id === s.id"
-            [class.fuera]="tabs().includes(h.id)"
-            [class.arrastrada]="arrastrada() === h.id"
-            [title]="
-              titulo(h) + (tabs().includes(h.id) ? ' · abierta en su pestaña' : '')
-            "
-            (pointerdown)="iniciarArrastre($event, h.id)"
+            [class.arrastrada]="seArrastra(h.id, p)"
+            [title]="h.padre ? titulo(h) : 'Orquestador'"
+            (pointerdown)="iniciarArrastre($event, h.id, p)"
             (click)="renombrando() !== h.id && abrir(h)"
-            (dblclick)="editarNombre(h)"
-            (contextmenu)="abrirMenuTab($event, h.id)"
-            (keydown)="tecladoTab($event, h, equipoDe(p.id))"
+            (dblclick)="h.padre && editarNombre(h)"
+            (contextmenu)="abrirMenuTab($event, h.id, p)"
+            (keydown)="tecladoTab($event, h, subsDe(p, g), p)"
           >
+            @if (h.padre) {
             <ng-container
               *ngTemplateOutlet="etiqueta; context: { $implicit: h }"
             />
+            } @else {
+            <span [class]="'ag-logo ' + h.agente.toLowerCase()"
+              ><svg aria-hidden="true">
+                <use [attr.href]="'#aa-' + logos[h.agente]" /></svg></span
+            ><span class="nm">Orquestador</span>
+            }
           </div>
           }
         </div>
@@ -831,7 +885,6 @@
         </details>
         }
       </div>
-      }
       }
       <div class="ag-row ag-top">
         <span [class]="'ag-logo ' + s.agente.toLowerCase()"

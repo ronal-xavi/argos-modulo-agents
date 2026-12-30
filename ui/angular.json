@@ -21,6 +21,7 @@
             "sourceMap": false,
             "extractLicenses": false,
             "polyfills": [],
+            "loader": { ".webp": "dataurl" },
             "styles": []
           }
         }

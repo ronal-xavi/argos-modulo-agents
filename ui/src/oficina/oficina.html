@@ -1,0 +1,231 @@
+<div class="of-barra">
+  <b>Oficina</b>
+  <span class="of-resumen">
+    @for (g of grupos(); track g.id) {
+    <span [class.alerta]="g.id === 'blocked'">
+      <svg class="of-icono" viewBox="0 0 10 9" width="12" height="12" aria-hidden="true" [attr.fill]="tintas[g.id]">
+        @for (r of pixeles[g.id]; track $index) {
+        <rect [attr.x]="r[0]" [attr.y]="r[1]" [attr.width]="r[2]" height="1" />
+        }</svg
+      >{{ g.resumen }}
+    </span>
+    }
+  </span>
+  <span class="of-hueco"></span>
+  <button type="button" class="of-reunir" title="Reúne a los agentes que no te esperan. No detiene su trabajo" [attr.aria-pressed]="reunion()" (click)="convocar()">
+    <svg class="of-icono" viewBox="0 0 10 9" width="13" height="13" aria-hidden="true" [attr.fill]="salas.meeting">
+      @for (r of pixeles['meeting']; track $index) {
+      <rect [attr.x]="r[0]" [attr.y]="r[1]" [attr.width]="r[2]" height="1" />
+      }</svg
+    ><span>{{ reunion() ? "Terminar reunión" : "Convocar reunión" }}</span>
+  </button>
+  <label title="Viste al equipo y decora la oficina"
+    ><span>Tema</span>
+    <select aria-label="Tema de la oficina" (change)="cambiarTema($any($event.target).value)">
+      <option value="auto" [selected]="tema() === 'auto'">Según la fecha</option>
+      @for (t of temas; track t[0]) {
+      <option [value]="t[0]" [selected]="tema() === t[0]">{{ t[1] }}</option>
+      }
+    </select>
+  </label>
+  <label title="Quien no tiene trabajo pasea y comenta cosas">
+    <input type="checkbox" role="switch" [checked]="paseos()" (change)="cambiarPaseos($any($event.target).checked)" /><span
+      >Paseos</span
+    >
+  </label>
+  <button type="button" class="of-volver" title="Volver a las conversaciones" (click)="panel().verOficina(false)">
+    <svg aria-hidden="true"><use href="#aa-ag-chats" /></svg><span>Conversaciones</span>
+  </button>
+</div>
+<div
+  #marco
+  class="of-marco"
+  [style.grid-template-columns]="reparto().equipo + 'px minmax(0, 1fr) ' + reparto().lado + 'px'"
+  (keydown)="tecla($event)"
+>
+  @if (reparto().equipo) {
+  <section class="of-equipo" aria-label="Equipo" (pointerleave)="saludar(null)">
+    @for (g of grupos(); track g.id) {
+    <h3>
+      <svg class="of-icono" viewBox="0 0 10 9" width="12" height="12" aria-hidden="true" [attr.fill]="tintas[g.id]">
+        @for (r of pixeles[g.id]; track $index) {
+        <rect [attr.x]="r[0]" [attr.y]="r[1]" [attr.width]="r[2]" height="1" />
+        }</svg
+      >{{ g.nombre }}<small>{{ g.filas.length }}</small>
+    </h3>
+    @for (f of g.filas; track f.id) {
+    <button type="button" [attr.aria-pressed]="f.id === elegida()" (click)="elegir(f.id)" (pointerenter)="saludar(f.id)">
+      <svg [class]="'of-logo ' + f.agente.toLowerCase()" aria-hidden="true">
+        <use [attr.href]="'#aa-' + panel().logos[f.agente]" />
+      </svg>
+      <span
+        ><b>{{ f.titulo }}</b><small>{{ f.texto }} · {{ f.sala }}</small></span
+      >
+    </button>
+    } } @empty {
+    <p>Abre una conversación y su agente entrará por la puerta.</p>
+    }
+  </section>
+  }
+  <div class="of-centro">
+    <div class="of-visor">
+      <img class="of-acera" [src]="fondo" alt="" draggable="false" />
+      <img class="of-acera" [src]="fondo" alt="" draggable="false" />
+      <div #escena class="of-escena">
+        <img #imagen [src]="fondo" alt="" draggable="false" />
+        <canvas #lienzo role="img" aria-label="Oficina de agentes"></canvas>
+        <svg #hilos class="of-hilos" aria-hidden="true"></svg>
+      </div>
+    </div>
+  </div>
+  @if (chat(); as s) {
+  <section
+    #ventana
+    class="of-chat"
+    [class.fija]="reparto().lado"
+    aria-label="Conversación"
+    [style.right.px]="posicion().right"
+    [style.bottom.px]="posicion().bottom"
+    (dragover)="$event.preventDefault()"
+    (drop)="$event.preventDefault(); adjuntar(s, $event.dataTransfer?.files)"
+  >
+    <header (pointerdown)="moverChat($event)">
+      <svg [class]="'of-logo ' + s.agente.toLowerCase()" aria-hidden="true">
+        <use [attr.href]="'#aa-' + panel().logos[s.agente]" />
+      </svg>
+      <div>
+        <b>{{ panel().titulo(s) }}</b
+        ><small>{{ panel().nombre(s.agente) }} · {{ fila()?.texto || panel().estadoChat(s) }}</small>
+      </div>
+      @if (fila()?.manual) {
+      <button type="button" title="Devolver a su sala" aria-label="Devolver a su sala" (click)="liberar(s.id)">
+        <svg aria-hidden="true"><use href="#aa-restaurar" /></svg>
+      </button>
+      }
+      <button type="button" title="Cambiar traje" aria-label="Cambiar traje" [attr.aria-pressed]="vistiendo()" (click)="alternarVestidor()">
+        <svg aria-hidden="true"><use href="#aa-ag-traje" /></svg>
+      </button>
+      <button type="button" title="Abrir la conversación completa" aria-label="Abrir la conversación completa" (click)="abrirCompleta(s)">
+        <svg aria-hidden="true"><use href="#aa-ag-ampliar" /></svg>
+      </button>
+      <button type="button" title="Cerrar" aria-label="Cerrar chat" (click)="cerrarChat()">
+        <svg aria-hidden="true"><use href="#aa-x" /></svg>
+      </button>
+    </header>
+    @if (vistiendo()) {
+    <div class="of-vestidor">
+      @for (t of armario; track t[0]) {
+      <button type="button" [attr.aria-pressed]="(puestos()[s.id] ?? '') === t[0]" (click)="ponerse(s, t[0])">
+        <canvas width="144" height="168" [attr.data-traje]="t[0]"></canvas><span>{{ t[1] }}</span>
+      </button>
+      }
+    </div>
+    } @else {
+    <div #mensajes class="of-mensajes" tabindex="0">
+      @if (visibles()[0]?.i) {
+      <button type="button" class="of-antes" (click)="anteriores()">Ver mensajes anteriores</button>
+      } @for (m of visibles(); track m.i) { @if (m.i % 2 === 0) {
+      <div class="of-mio">{{ m.texto }}</div>
+      } @else if (m.texto) {
+      <ag-md [texto]="m.texto" />
+      } @for (archivo of s.imagenes?.[m.i]; track archivo) {
+      <ag-imagen [idChat]="s.id" [nombre]="archivo" />
+      } } @empty {
+      <p>Escribe la primera instrucción.</p>
+      } @if (s.ocupado) { @if (panel().avances()[s.id]; as avance) {
+      <ag-md [texto]="avance" />
+      }
+      <small class="of-vivo">{{ panel().vivos()[s.id]?.at(-1) || "Trabajando…" }}</small>
+      } @if (s.fallo) {
+      <p role="alert" class="of-fallo">{{ s.fallo }}</p>
+      }
+    </div>
+    } @if (solicitud(); as sol) {
+    <div class="of-aviso">
+      <span>{{ sol.texto }}</span>
+      <div>
+        <button type="button" (click)="decidir(s.id, false)">Denegar</button
+        ><button type="button" class="principal" (click)="decidir(s.id, true)">Permitir una vez</button>
+      </div>
+    </div>
+    } @else if (porRevisar(s)) {
+    <div class="of-aviso">
+      <div>
+        <span>Informe por revisar</span
+        ><button type="button" class="principal" (click)="aprobar(s)">Aprobar informe</button>
+      </div>
+    </div>
+    }
+    <form (submit)="$event.preventDefault(); enviar(s)">
+      @if (panel().imagenes()[s.id]; as src) {
+      <button type="button" class="of-foto" title="Quitar imagen" aria-label="Quitar imagen" (click)="panel().quitarImagen(s)">
+        <img [src]="src" alt="" />
+      </button>
+      } @if (panel().cola[s.id]?.length; as n) {
+      <small>{{ n === 1 ? "1 mensaje en cola" : n + " mensajes en cola" }}</small>
+      }
+      <div class="of-linea">
+        <label title="Adjuntar imagen">
+          <svg aria-hidden="true"><use href="#aa-ag-clip" /></svg>
+          <input #foto type="file" accept="image/png,image/jpeg" aria-label="Adjuntar imagen" (change)="adjuntar(s, foto.files); foto.value = ''" />
+        </label>
+        <textarea
+          #campo
+          rows="1"
+          [placeholder]="s.ocupado ? 'Se enviará cuando termine…' : 'Escribe un mensaje…'"
+          [attr.aria-label]="'Mensaje para ' + panel().titulo(s)"
+          [value]="panel().notas[s.id] || ''"
+          (input)="escribir(s, campo.value)"
+          (keydown)="intro($event, s)"
+          (paste)="pegar(s, $event)"
+        ></textarea>
+        <button class="principal" title="Enviar" aria-label="Enviar mensaje">
+          <svg aria-hidden="true"><use href="#aa-flecha_arriba" /></svg>
+        </button>
+      </div>
+    </form>
+  </section>
+  } @else if (reparto().lado) {
+  <section class="of-actividad" aria-label="Actividad">
+    <h3>Actividad</h3>
+    @for (r of registro(); track $index) {
+    <p>
+      <time>{{ r.hora }}</time><span><b>{{ r.titulo }}</b>{{ r.texto }}</span>
+    </p>
+    } @empty {
+    <p>Aquí verás lo que va haciendo el equipo.</p>
+    }
+  </section>
+  } @if (reparto().cabe) {
+  <div
+    class="of-asa"
+    role="separator"
+    aria-orientation="vertical"
+    aria-valuemin="0"
+    [attr.aria-valuemax]="reparto().cabe"
+    [attr.aria-valuenow]="reparto().equipo"
+    tabindex="0"
+    aria-label="Ancho del equipo"
+    title="Arrastra para cambiar el ancho. Doble clic para restablecer"
+    [style.left.px]="reparto().equipo ? reparto().equipo - 4 : 0"
+    (pointerdown)="jalar($event, 'equipo')"
+    (dblclick)="restablecer('equipo')"
+    (keydown)="moverAsa($event, 'equipo')"
+  ></div>
+  <div
+    class="of-asa"
+    role="separator"
+    aria-orientation="vertical"
+    aria-valuemin="0"
+    [attr.aria-valuemax]="reparto().cabe"
+    [attr.aria-valuenow]="reparto().lado"
+    tabindex="0"
+    aria-label="Ancho del chat"
+    title="Arrastra para cambiar el ancho. Doble clic para restablecer"
+    [style.right.px]="reparto().lado ? reparto().lado - 4 : 0"
+    (pointerdown)="jalar($event, 'lado')"
+    (dblclick)="restablecer('lado')"
+    (keydown)="moverAsa($event, 'lado')"
+  ></div>
+  }
+</div>

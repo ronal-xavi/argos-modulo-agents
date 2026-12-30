@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.5.0
+
+- Las subpestañas ya no salen a la barra principal: se ordenan, se agrupan y dividen la pantalla solo dentro de la pestaña de su orquestador. Las que estaban fuera vuelven a su sitio.
+- «Orquestador» es una subpestaña más, siempre la primera de su grupo, así que puede verse al lado de sus subtareas.
+- El menú de las subpestañas incluye «Reunir en un grupo».
+- Nueva vista «Oficina»: cada agente es un robot que va a la sala que corresponde a lo que hace de verdad. Trabaja en su escritorio, coordina en la sala de reuniones y se acerca a tu mesa cuando necesita permiso, trae un informe o algo falló.
+- Desde la oficina se abre un chat ligero para enviar mensajes e imágenes, responder permisos y aprobar informes sin salir de ella.
+- Los agentes saludan, se enfadan si los molestas y se arrastran entre salas. Hay 24 trajes y temas según la fecha.
+
 ## 0.4.2
 
 - Las conversaciones con Claude Code muestran cuánto queda de las 5 horas y de la semana, como las de Codex. También aparece en Consumo, con la hora de renovación.

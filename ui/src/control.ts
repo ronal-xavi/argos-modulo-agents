@@ -15,6 +15,7 @@ export interface Chat {
   agente: Agent;
   modelo: string;
   mensajes: string[];
+  imagenes?: Record<string, string[]>;
   ocupado: boolean;
   pausado?: boolean;
   fallo: string | null;

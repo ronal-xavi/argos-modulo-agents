@@ -19,6 +19,12 @@ elif 'run' in args:
     assert 'plan' in args and '--pure' in args
     print(json.dumps(dict(type='text',sessionID='ses_123456',part=dict(text='ok'))))
 elif 'exec' in args:
+    if prompt=='generar':
+        from pathlib import Path
+        carpeta=Path.home()/'.codex/generated_images'/hilo
+        carpeta.mkdir(parents=True)
+        (carpeta/'exec-demo.png').write_bytes(bytes([137,80,78,71,13,10,26,10]))
+        (carpeta/'enlace.png').symlink_to(carpeta/'exec-demo.png')
     if prompt=='editar':
         assert 'workspace-write' in args and 'model_reasoning_effort=high' in args and '--model' in args
     else: assert 'read-only' in args
@@ -27,6 +33,11 @@ elif 'exec' in args:
     print(json.dumps(dict(type='thread.started',thread_id=hilo)))
     print(json.dumps(dict(type='item.completed',item=dict(type='agent_message',text='ok'))))
 else:
+    import os,pwd
+    assert os.environ['USER']==pwd.getpwuid(os.geteuid()).pw_name
+    if prompt=='sin sesion':
+        print(json.dumps(dict(type='assistant',error='authentication_failed')))
+        sys.exit(1)
     assert 'Read,Grep,Glob' in args
     if '--input-format' in args: assert json.loads(prompt)['message']['content'][0]['type']=='image'
     print(json.dumps(dict(result='ok',session_id=hilo)))
@@ -113,6 +124,17 @@ else:
         for i in range(2):
             rpc("enviar",dict(turno,autorizado=True));fin()
         assert next(x for x in rpc("listar") if x["id"]==turno["id"])["mensajes"]==['hola','ok','hola','ok']
+    fallo=dict(hija,id=str(uuid.uuid4()),texto='sin sesion')
+    rpc('enviar',fallo);fin()
+    assert 'claude auth login' in next(x for x in rpc('listar') if x['id']==fallo['id'])['fallo']
+    rpc('enviar',dict(padre,texto='generar'));fin()
+    chat=next(x for x in rpc('listar') if x['id']==padre['id'])
+    assert chat['imagenes']=={str(len(chat['mensajes'])-1):['exec-demo.png']}
+    img=dict(id=padre['id'],nombre='exec-demo.png')
+    assert rpc('imagenGenerada',img).startswith('data:image/png;base64,')
+    rpc('imagenGenerada',img,ws='otro',ok=False)
+    for nombre in ['enlace.png','../exec-demo.png']:
+        rpc('imagenGenerada',dict(img,nombre=nombre),ok=False)
     proc.stdin.close()
     assert proc.wait(timeout=3)==0
     print('OK · reanudación, aislamiento, delegación, concurrencia y cancelación')

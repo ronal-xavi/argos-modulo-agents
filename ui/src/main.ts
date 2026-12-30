@@ -1,3 +1,4 @@
+import { ImagenGenerada } from "./imagen";
 import {
   APP_ID,
   Component,
@@ -11,6 +12,7 @@ import { registrarModulo } from "@argos/ui";
 import { Control, Chat, Agent } from "./control";
 @Component({
   selector: "ag-panel",
+  imports: [ImagenGenerada],
   templateUrl: "./panel.html",
   styleUrl: "./panel.css",
 })

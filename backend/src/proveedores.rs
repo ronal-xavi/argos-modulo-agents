@@ -3,6 +3,21 @@ use super::*;
 use std::io::{BufRead, BufReader};
 use std::sync::mpsc::{self, Receiver};
 
+// El Core limpia el entorno. Claude en macOS necesita USER para localizar
+// la sesión en el llavero. Solo lo restituimos en el proceso de Claude.
+pub(super) fn claude() -> Command {
+    let mut cmd = Command::new("claude");
+    if std::env::var_os("USER").is_none_or(|v| v.is_empty())
+        && let Ok(out) = Command::new("/usr/bin/id").arg("-un").output()
+        && out.status.success()
+        && let Ok(nombre) = std::str::from_utf8(&out.stdout)
+        && !nombre.trim().is_empty()
+    {
+        cmd.env("USER", nombre.trim());
+    }
+    cmd
+}
+
 struct Canal {
     proceso: std::process::Child,
     mensajes: Receiver<Value>,
@@ -23,7 +38,7 @@ impl Canal {
                 cmd
             }
             Agente::Claude => {
-                let mut cmd = Command::new("claude");
+                let mut cmd = claude();
                 cmd.args([
                     "-p",
                     "--input-format",
@@ -358,6 +373,7 @@ pub fn importar(c: &Contexto, p: Consulta) -> Result<String, Error> {
                 opciones: Opciones::default(),
                 uso: Value::Null,
                 actividad: vec![],
+                imagenes: HashMap::new(),
             },
         )?
     }

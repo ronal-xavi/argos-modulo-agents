@@ -1,3 +1,4 @@
+mod generadas;
 mod herramientas;
 mod proveedores;
 use argos_sidecar::{Contexto, Error, Modulo};
@@ -72,6 +73,8 @@ struct Chat {
     uso: Value,
     #[serde(default)]
     actividad: Vec<String>,
+    #[serde(default)]
+    imagenes: HashMap<String, Vec<String>>,
 }
 #[derive(Deserialize)]
 struct Turno {
@@ -142,6 +145,9 @@ fn listar(c: &Contexto, _: Value) -> Result<Vec<Chat>, Error> {
             if s.ocupado && !trabajos.contains_key(&p) {
                 s.ocupado = false;
                 s.fallo = Some("La ejecución se interrumpió.".into())
+            }
+            if !s.ocupado {
+                generadas::descubrir(&mut s, "galeria");
             }
             lista.push(s)
         }
@@ -319,7 +325,7 @@ fn ejecutar(
             cmd
         }
         Agente::Claude => {
-            let mut cmd = Command::new("claude");
+            let mut cmd = proveedores::claude();
             cmd.args([
                 "-p",
                 "--output-format",
@@ -408,6 +414,7 @@ fn ejecutar(
         let mut datos = String::new();
         let mut actividad = Vec::new();
         let mut uso = Value::Null;
+        let mut sin_sesion = false;
         for linea in BufReader::new(salida.take(16_000_000))
             .lines()
             .map_while(Result::ok)
@@ -420,6 +427,15 @@ fn ejecutar(
             let Ok(v) = serde_json::from_str::<Value>(&linea) else {
                 continue;
             };
+            if agente == Agente::Claude
+                && (v["error"] == "authentication_failed"
+                    || (v["is_error"] == true
+                        && v["result"]
+                            .as_str()
+                            .is_some_and(|s| s.starts_with("Not logged in"))))
+            {
+                sin_sesion = true;
+            }
             if !v["usage"].is_null() {
                 uso = v["usage"].clone()
             }
@@ -478,7 +494,7 @@ fn ejecutar(
                 datos.push('\n');
             }
         }
-        (datos, actividad, uso)
+        (datos, actividad, uso, sin_sesion)
     });
     let mut entrada = hijo.stdin.take().unwrap();
     let mut prompt = s.mensajes.last().unwrap().clone();
@@ -545,12 +561,16 @@ fn ejecutar(
             .into());
         }
         if let Some(fin) = hijo.try_wait().map_err(|e| e.to_string())? {
+            let (datos, actividad, uso, sin_sesion) =
+                lector.join().map_err(|_| "Error al leer la CLI")?;
+            if sin_sesion {
+                return Err("Claude Code no reconoce tu sesión. Ejecuta claude auth login en la terminal y vuelve a intentarlo.".into());
+            }
             if !fin.success() {
                 return Err(format!(
                     "La CLI terminó con {fin}. Verifica la autenticación, el modelo y la cuota en la terminal."
                 ));
             }
-            let (datos, actividad, uso) = lector.join().map_err(|_| "Error al leer la CLI")?;
             s.actividad = actividad;
             s.uso = uso;
             return respuesta(s.agente, &datos);
@@ -634,6 +654,7 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
             opciones: Opciones::default(),
             uso: Value::Null,
             actividad: vec![],
+            imagenes: HashMap::new(),
         }
     };
     if s.agente != t.agente || s.padre != t.padre {
@@ -651,6 +672,7 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
     s.modelo = t.modelo;
     s.ocupado = true;
     s.fallo = None;
+    generadas::descubrir(&mut s, "galeria");
     s.mensajes.push(t.texto);
     guardar(&path, &s)?;
     let pausa = Arc::new(AtomicBool::new(false));
@@ -679,6 +701,8 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
         match resultado {
             Ok((h, texto)) => {
                 s.hilo = Some(h);
+                let indice = s.mensajes.len().to_string();
+                generadas::descubrir(&mut s, &indice);
                 s.mensajes.push(texto)
             }
             Err(m) => {
@@ -701,6 +725,7 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
 fn main() -> io::Result<()> {
     let resultado = Modulo::new()
         .metodo("listar", listar)
+        .metodo("imagenGenerada", generadas::obtener)
         .metodo("monitor",|c,_:Value|{
           c.exigir("workspace.read")?;
           let activos=ACTIVOS.lock().unwrap();

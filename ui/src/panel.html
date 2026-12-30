@@ -394,8 +394,16 @@
               } @else {
                 <small>Turno sin respuesta</small>
               }
+              @for (archivo of s.imagenes?.[$index]; track archivo) {
+                <ag-imagen [idChat]="s.id" [nombre]="archivo" />
+              }
             }
-
+            @if (s.imagenes?.['galeria']; as anteriores) {
+              <small>Imágenes de la conversación</small>
+              @for (archivo of anteriores; track archivo) {
+                <ag-imagen [idChat]="s.id" [nombre]="archivo" />
+              }
+            }
             @if (!s.padre && equipo().length) {
               <div class="ag-results-box">
                 <div class="ag-row">
@@ -789,6 +797,15 @@
             <div class="column">
               @for (m of l.mensajes; track $index) {
                 <div class="ag-message" [class.user]="$even">{{ m }}</div>
+                @for (archivo of l.imagenes?.[$index]; track archivo) {
+                  <ag-imagen [idChat]="l.id" [nombre]="archivo" />
+                }
+              }
+              @if (l.imagenes?.['galeria']; as anteriores) {
+                <small>Imágenes de la conversación</small>
+                @for (archivo of anteriores; track archivo) {
+                  <ag-imagen [idChat]="l.id" [nombre]="archivo" />
+                }
               }
               @if (l.ocupado) {
                 <p>En curso…</p>

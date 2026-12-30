@@ -42,6 +42,7 @@
           return () => {};
         },
         invocar: async (m, t) => {
+          if (m === "imagenGenerada") return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
           if (m === "listar") return chats;
           if (m === "proveedor")
             return {
@@ -77,7 +78,7 @@
           if (anterior) {
             anterior.mensajes.push(t.texto, respuesta);
           } else {
-            chats.push({ ...t, mensajes: [t.texto, respuesta] });
+            chats.push({ ...t, imagenes: {1:["prueba.png"], galeria:["anterior.png"]}, mensajes: [t.texto, respuesta] });
           }
         },
       };
@@ -113,6 +114,13 @@
       await click("[aria-label=Esfuerzo]");
       await click(".popup>button:last-child");
       await enviar("Analiza el proyecto");
+      const imgs = el.querySelectorAll("ag-imagen img");
+      if (imgs.length !== 2) throw Error("Imágenes de turno e historial");
+      await wait();
+      if (Array.from(imgs).some(img => !img.naturalWidth)) throw Error("PNG sin cargar");
+      await click("ag-imagen button");
+      if (!q("ag-imagen dialog[open] img")) throw Error("Ampliar imagen");
+      await click("ag-imagen dialog button");
       await click("summary");
       await click(".menu button:last-child");
       await enviar("Revisa el contrato");

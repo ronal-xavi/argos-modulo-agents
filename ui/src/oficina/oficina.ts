@@ -309,13 +309,7 @@ export class Oficina {
     };
   }
   porRevisar(s: Chat) {
-    return (
-      !!s.padre &&
-      !s.ocupado &&
-      !s.fallo &&
-      s.mensajes.length > 0 &&
-      this.panel().aprobados[s.id] !== s.mensajes.length
-    );
+    return this.panel().porRevisar(s);
   }
 
   // ---- Barra ----

@@ -68,7 +68,8 @@ export abstract class Pestanas extends Control {
   /** Grupo de la esquina superior derecha: su barra lleva las herramientas. */
   readonly esquina = computed(() => {
     let n: Disposicion = this.grupos.vista().disposicion;
-    while (!("grupo" in n)) n = n.direccion === "derecha" ? n.segundo : n.primero;
+    while (!("grupo" in n))
+      n = n.direccion === "derecha" ? n.segundo : n.primero;
     return n.grupo;
   });
 
@@ -96,8 +97,36 @@ export abstract class Pestanas extends Control {
     const tab = this.tabActiva(grupo);
     return tab && (this.subActiva(tab.id, this.focoInterior(tab.id)) ?? tab);
   }
-  equipoDe(padre: string) {
+  abstract parar(s: Chat): Promise<void>;
+  abstract gestionarSub(
+    h: Chat,
+    accion: "archivar" | "restaurar" | "eliminar",
+  ): Promise<void>;
+  readonly ocultas = signal<ReadonlySet<string>>(new Set());
+  historialEquipo(padre: string) {
     return this.chats().filter((s) => s.padre === padre);
+  }
+  equipoDe(padre: string) {
+    return this.historialEquipo(padre).filter((s) => !s.archivada);
+  }
+  visibles(padre: string) {
+    return this.equipoDe(padre).filter((h) => !this.ocultas().has(h.id));
+  }
+  cerrarSub(h: Chat, recordar = true) {
+    if (!h.padre || (recordar && this.ocultas().has(h.id))) return;
+    const p = h.padre;
+    this.soltarFoco(h.id, p);
+    this.almacen(p).olvidar(h.id);
+    this.ocultas.update((ids) => {
+      const next = new Set(ids);
+      if (recordar) next.add(h.id);
+      else next.delete(h.id);
+      return next;
+    });
+    this.cerradas = this.cerradas.filter((id) => id !== h.id);
+    if (recordar) this.cerradas = [...this.cerradas, h.id].slice(-20);
+    this.menu.set("");
+    this.guardar();
   }
 
   // ---- Grupos interiores ----
@@ -129,7 +158,7 @@ export abstract class Pestanas extends Control {
     const pos = (id: string) =>
       id === padre ? -1 : (orden.get(id) ?? orden.size);
     const p = this.porId().get(padre);
-    return [...(p ? [p] : []), ...this.equipoDe(padre)]
+    return [...(p ? [p] : []), ...this.visibles(padre)]
       .filter((s) => this.grupoSub(padre, s.id) === grupo)
       .sort((a, b) => pos(a.id) - pos(b.id));
   }
@@ -141,7 +170,7 @@ export abstract class Pestanas extends Control {
   /** Anota el grupo de cada subtarea antes de cambiar la disposición. */
   private asentar(padre: string) {
     const g = this.almacen(padre);
-    const ids = [padre, ...this.equipoDe(padre).map((s) => s.id)];
+    const ids = [padre, ...this.visibles(padre).map((s) => s.id)];
     const { rutas } = g.vista();
     for (const id of ids)
       if (!rutas.has(id)) g.agregar(id, this.grupoSub(padre, id));
@@ -175,6 +204,8 @@ export abstract class Pestanas extends Control {
   /** Abre la conversación donde ya esté, o en el grupo con foco. */
   mostrarChat(s: Chat) {
     const id = s.padre || s.id;
+    if (s.padre && this.ocultas().has(s.id))
+      this.ocultas.update((v) => new Set([...v].filter((k) => k !== s.id)));
     if (!this.tabs().includes(id))
       this.grupos.agregar(id, this.grupos.vista().actual);
     this.asentar(id);
@@ -202,7 +233,14 @@ export abstract class Pestanas extends Control {
   reabrir() {
     while (this.cerradas.length) {
       const s = this.porId().get(this.cerradas.pop()!);
-      if (!s || s.archivada || this.tabs().includes(s.id)) continue;
+      if (
+        !s ||
+        s.archivada ||
+        this.tabs().includes(s.id) ||
+        (s.padre &&
+          (!this.ocultas().has(s.id) || this.porId().get(s.padre)?.archivada))
+      )
+        continue;
       this.abrir(s);
       return;
     }
@@ -211,9 +249,7 @@ export abstract class Pestanas extends Control {
   private soltarFoco(id: string, padre = "") {
     const g = this.almacen(padre);
     const grupo = this.grupoEn(id, padre);
-    const activa = padre
-      ? this.subActiva(padre, grupo)
-      : this.tabActiva(grupo);
+    const activa = padre ? this.subActiva(padre, grupo) : this.tabActiva(grupo);
     if (activa?.id !== id) return;
     const lista = this.listaDe(padre, grupo);
     const i = lista.findIndex((s) => s.id === id);
@@ -297,6 +333,7 @@ export abstract class Pestanas extends Control {
             .filter(([p]) => this.porId().has(p))
             .map(([p, g]) => [p, plano(g.vista())]),
           fijadas: [...this.fijadas()],
+          ocultas: [...this.ocultas()],
         }),
       );
     } catch {}
@@ -304,6 +341,7 @@ export abstract class Pestanas extends Control {
   vaciarPestanas() {
     this.grupos.restaurar();
     this.interiores.clear();
+    this.ocultas.set(new Set());
     this.fijadas.set(new Set());
     this.inicioEn.set(null);
     this.cerradas = [];
@@ -315,9 +353,21 @@ export abstract class Pestanas extends Control {
       e = JSON.parse(localStorage.getItem(this.clave()) || "{}") ?? {};
     } catch {}
     const ver = new Map(lista.map((s) => [s.id, s]));
+    this.ocultas.set(
+      new Set(
+        Array.isArray(e["ocultas"])
+          ? e["ocultas"].filter((id: string) => ver.get(id)?.padre)
+          : [],
+      ),
+    );
     const vale = (id: string) => {
       const s = ver.get(id);
-      return !!s && !s.archivada && !(s.padre && ver.get(s.padre)?.archivada);
+      return (
+        !!s &&
+        !this.ocultas().has(id) &&
+        !s.archivada &&
+        !(s.padre && ver.get(s.padre)?.archivada)
+      );
     };
     const lee = (v: unknown) => (Array.isArray(v) ? v : []);
     const estado = (
@@ -341,7 +391,7 @@ export abstract class Pestanas extends Control {
     for (const [p, g] of lee(e["interiores"])) {
       const dentro = estado(
         g ?? {},
-        (id) => id === p || ver.get(id)?.padre === p,
+        (id) => id === p || (vale(id) && ver.get(id)?.padre === p),
       );
       if (!dentro || !ver.has(p)) continue;
       this.almacen(p).restaurar(dentro);
@@ -367,7 +417,11 @@ export abstract class Pestanas extends Control {
         this.tabActiva(g)?.id ?? this.tabsDe(g)[0]?.id ?? null,
       );
     this.grupos.enfocar(foco, this.tabActiva(foco)?.id ?? null);
-    if (ultima && vale(ultima.id) && this.tabs().includes(ultima.padre || ultima.id))
+    if (
+      ultima &&
+      vale(ultima.id) &&
+      this.tabs().includes(ultima.padre || ultima.id)
+    )
       this.abrir(ultima);
     else this.inicioEn.set(foco);
   }
@@ -474,7 +528,11 @@ export abstract class Pestanas extends Control {
         this.arrastrada.set(null);
         this.destino.set({ tipo: "nada" });
         if (e && arrastraba)
-          this.soltar(id, padre, this.destinoEn(e.clientX, e.clientY, id, padre));
+          this.soltar(
+            id,
+            padre,
+            this.destinoEn(e.clientX, e.clientY, id, padre),
+          );
       },
     );
   }
@@ -495,12 +553,7 @@ export abstract class Pestanas extends Control {
       barra: el.querySelector<HTMLElement>(padre ? ".ag-subrow" : ".ag-bar"),
     }));
   }
-  private destinoEn(
-    x: number,
-    y: number,
-    id: string,
-    padre: string,
-  ): Destino {
+  private destinoEn(x: number, y: number, id: string, padre: string): Destino {
     const secciones = this.secciones(padre);
     const en = (r: Caja, m = 0) =>
       x >= r.left &&
@@ -607,8 +660,7 @@ export abstract class Pestanas extends Control {
       return { barra: this.local(d.barra), marca: this.local(d.marca) };
     if (d.tipo === "borde")
       return { zona: this.local(d.zona), texto: TEXTOS[d.borde] };
-    if (d.tipo === "grupo")
-      return { zona: this.local(d.zona), texto: d.texto };
+    if (d.tipo === "grupo") return { zona: this.local(d.zona), texto: d.texto };
     return null;
   });
   readonly fantasma = computed(() => {
@@ -768,11 +820,32 @@ export abstract class Pestanas extends Control {
           hacer: () => this.reunir(padre),
           no: this.almacen(padre).enOrden().length < 2,
         },
-        ...(id === padre ? [] : [renombrar]),
+        ...(id === padre || !s
+          ? []
+          : [
+              renombrar,
+              {
+                texto: "Cerrar subpestaña",
+                tecla: "⌘W",
+                hacer: () => this.cerrarSub(s),
+              },
+              ...(s.ocupado
+                ? [{ texto: "Detener", hacer: () => void this.parar(s) }]
+                : []),
+              {
+                texto: "Archivar",
+                no: s.ocupado || !s.mensajes.length,
+                hacer: () => void this.gestionarSub(s, "archivar"),
+              },
+              {
+                texto: "Eliminar de Agents",
+                no: s.ocupado,
+                hacer: () => void this.gestionarSub(s, "eliminar"),
+              },
+            ]),
       ];
     const lista = this.tabsDe(this.grupos.grupoDe(id)).map((t) => t.id);
-    const libres = (ids: string[]) =>
-      ids.filter((k) => !this.fijadas().has(k));
+    const libres = (ids: string[]) => ids.filter((k) => !this.fijadas().has(k));
     const otras = libres(lista.filter((k) => k !== id));
     const derecha = libres(lista.slice(lista.indexOf(id) + 1));
     return [
@@ -831,8 +904,8 @@ export abstract class Pestanas extends Control {
       this.enfocarTab(otra.id, padre);
     } else if (ev.key === "Enter" || ev.key === " ") this.abrir(s);
     else if (ev.key === "F2" && s.id !== padre) this.editarNombre(s);
-    else if (!padre && (ev.key === "Delete" || ev.key === "Backspace"))
-      this.cerrar(s.id);
+    else if (s.id !== padre && (ev.key === "Delete" || ev.key === "Backspace"))
+      padre ? this.cerrarSub(s) : this.cerrar(s.id);
     else if ((ev.key === "F10" && ev.shiftKey) || ev.key === "ContextMenu")
       this.abrirMenuTab(ev, s.id, padre);
     else return;
@@ -846,7 +919,10 @@ export abstract class Pestanas extends Control {
     const activa = this.tabActiva(grupo);
     if (ev.metaKey && !ev.altKey && !ev.ctrlKey && ev.code === "KeyW") {
       if (!activa || ev.shiftKey) return;
-      this.cerrar(activa.id);
+      const actual = this.actual();
+      if (actual?.padre && !(ev.target as HTMLElement)?.closest?.(".ag-bar"))
+        this.cerrarSub(actual);
+      else this.cerrar(activa.id);
     } else if (ev.metaKey && ev.shiftKey && ev.code === "KeyT") this.reabrir();
     else if (ev.ctrlKey && !ev.metaKey && ev.key === "Tab") {
       const lista = this.tabsDe(grupo);

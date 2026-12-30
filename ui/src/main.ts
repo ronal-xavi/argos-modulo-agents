@@ -14,14 +14,14 @@ import { NgTemplateOutlet } from "@angular/common";
 import { Chat, Agent } from "./control";
 import { Oficina } from "./oficina/oficina";
 import { leerPreferencias } from "./oficina/preferencias";
-import { Pestanas } from "./pestanas";
+import { Equipo } from "./equipo";
 @Component({
   selector: "ag-panel",
   imports: [ImagenGenerada, Markdown, NgTemplateOutlet, Oficina],
   templateUrl: "./panel.html",
   styleUrl: "./panel.css",
 })
-class Agents extends Pestanas {
+class Agents extends Equipo {
   plano = plano;
   danadas = new Set<string>();
   /** Aspecto de las conversaciones. Se cambia en Configuración → Agents. */
@@ -29,8 +29,7 @@ class Agents extends Pestanas {
   tamano = signal(this.api.ajustes.leer<string>("letra") ?? "Normal");
   columna = signal(this.api.ajustes.leer<string>("ancho") ?? "Amplio");
   ancho = computed(
-    () =>
-      ({ Normal: "800px", Completo: "9999px" })[this.columna()] ?? "1100px",
+    () => ({ Normal: "800px", Completo: "9999px" })[this.columna()] ?? "1100px",
   );
   letra = computed(
     () => ({ Pequeña: 0.875, Grande: 1.125 })[this.tamano()] ?? 1,
@@ -244,6 +243,7 @@ class Agents extends Pestanas {
   cargar() {
     this.finales.clear();
     this.lotes.clear();
+    this.limpiarEquipo();
     this.fallosNuevos.clear();
     this.reset();
     this.revision++;
@@ -331,7 +331,7 @@ class Agents extends Pestanas {
     this.guardar();
     this.bajar();
   }
-  crear(agente: Agent, padre: string | null = null) {
+  crear(agente: Agent, padre: string | null = null, enfocar = true) {
     const s = {
       id: crypto.randomUUID(),
       agente,
@@ -345,8 +345,10 @@ class Agents extends Pestanas {
       this.op(s).sub =
         this.chats().find((c) => c.id === padre)?.opciones?.sub || "";
     this.chats.update((items) => [s, ...items]);
-    this.abrir(s);
-    setTimeout(() => this.enfocarTexto(s.id), 40);
+    if (enfocar) {
+      this.abrir(s);
+      setTimeout(() => this.enfocarTexto(s.id), 40);
+    }
     return s;
   }
   bajar(id = this.seleccion()) {
@@ -364,21 +366,62 @@ class Agents extends Pestanas {
     }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      if (s.ocupado) this.encolar(s);
+      if (s.ocupado && !this.esMencion(s)) this.encolar(s);
       else void this.enviar(s);
     }
   }
-  async enviar(s: Chat) {
-    const texto = this.notas[s.id]?.trim(),
+  esMencion(s: Chat) {
+    return (
+      !s.padre &&
+      !!s.mensajes.length &&
+      !!this.notas[s.id]?.trimStart().startsWith("@")
+    );
+  }
+  ocupadoEquipo(h: Chat) {
+    return !!(
+      h.ocupado ||
+      this.pendientes.has(h.id) ||
+      this.cola[h.id]?.length ||
+      this.solicitudes().some((v) => v.id === h.id) ||
+      (h.padre && this.lotes.get(h.padre)?.pendientes.has(h.id))
+    );
+  }
+  async mandar(h: Chat, texto: string) {
+    await this.enviar(h, texto);
+  }
+  async enviar(s: Chat, directo?: string) {
+    if (!directo && this.esMencion(s)) {
+      await this.dirigir(s);
+      return;
+    }
+    const texto = directo ?? this.notas[s.id]?.trim(),
       workspace = this.ws()?.id;
-    if (!workspace || !texto || s.ocupado || this.pendientes.has(s.id)) return;
-    if (!this.imagenes()[s.id] && this.comando(s, texto)) {
+    if (
+      !workspace ||
+      !texto ||
+      s.ocupado ||
+      s.archivada ||
+      this.gestionSub() === s.id ||
+      this.pendientes.has(s.id)
+    )
+      return;
+    if (!directo && !this.imagenes()[s.id] && this.comando(s, texto)) {
       this.notas[s.id] = "";
       return;
     }
     const modelo = this.modelo(s);
-    const imagen = this.imagenes()[s.id];
-    const opciones = { ...this.op(s) };
+    const imagen = directo ? undefined : this.imagenes()[s.id];
+    const opciones = {
+      ...this.op(s),
+      destinos:
+        !s.padre && this.op(s).coordinar
+          ? this.destinos(s.id).map(
+              ({ nombre, h }) => "@" + nombre + " (" + h.agente + ")",
+            )
+          : [],
+    };
+    const epoca = this.epoca;
+    let enviado = false;
     const autorizado =
       this.externo(s.agente) || opciones.modo === "Implementar" || opciones.mcp;
     this.pendientes.add(s.id);
@@ -388,7 +431,10 @@ class Agents extends Pestanas {
         autorizado &&
         (!(await this.solicitar(
           s,
-          "¿Autorizar este turno de " +
+          (directo
+            ? "Destino: " + this.titulo(s) + " · " + texto.slice(0, 160) + "\n"
+            : "") +
+            "¿Autorizar este turno de " +
             s.agente +
             " en " +
             (opciones.sub || this.ws()?.nombre) +
@@ -420,14 +466,33 @@ class Agents extends Pestanas {
         texto,
         workspace,
       });
-      if (this.ws()?.id !== workspace) return;
+      enviado = true;
+      if (directo && s.padre && this.epoca === epoca)
+        this.informar(s.padre, "Enviado a " + this.titulo(s));
+      if (this.epoca !== epoca || this.ws()?.id !== workspace) return;
       if (imagen && this.imagenes()[s.id] === imagen) this.quitarImagen(s);
-      if (this.notas[s.id]?.trim() === texto) this.notas[s.id] = "";
+      if (!directo && this.notas[s.id]?.trim() === texto) this.notas[s.id] = "";
       await this.refrescar();
     } catch (e) {
       if (this.ws()?.id === workspace) this.fallo(e);
     } finally {
       this.pendientes.delete(s.id);
+      if (directo && !enviado && this.epoca === epoca) {
+        this.respuestas[s.id] = [directo, this.respuestas[s.id]]
+          .filter(Boolean)
+          .join("\n");
+        this.informar(s.padre!, "Sin enviar · Revisa el borrador en Equipo");
+      }
+      const actual = this.porId().get(s.id);
+      if (
+        enviado &&
+        epoca === this.epoca &&
+        actual &&
+        !actual.ocupado &&
+        !actual.fallo &&
+        actual.mensajes.length > s.mensajes.length
+      )
+        this.ejecutarCola(actual);
     }
   }
   async parar(s: Chat) {

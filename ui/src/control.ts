@@ -33,7 +33,11 @@ interface Cuenta {
     defecto: boolean;
     esfuerzos: string[];
   }[];
-  cuotas: { usado: number; minutos: number; reinicio: number | string | null }[];
+  cuotas: {
+    usado: number;
+    minutos: number;
+    reinicio: number | string | null;
+  }[];
   cuenta: string;
   comandos: string[];
   agentes: string[];
@@ -322,8 +326,19 @@ export abstract class Control {
     return hijas.filter((h) => !h.ocupado && !h.fallo && h.mensajes.at(-1))
       .length;
   }
+  porRevisar(h: Chat) {
+    return (
+      !!h.padre &&
+      !h.archivada &&
+      !h.ocupado &&
+      !h.fallo &&
+      !!h.mensajes.at(-1) &&
+      this.aprobados[h.id] !== h.mensajes.length
+    );
+  }
   aprobar(h: Chat) {
     this.aprobados[h.id] = h.mensajes.length;
+    this.chats.update((lista) => [...lista]);
     this.recordar();
   }
   utiles = [
@@ -355,7 +370,7 @@ export abstract class Control {
   abstract abrir(s: Chat): void;
   abstract refrescar(fin?: string): Promise<void>;
   abstract enviar(s: Chat): Promise<void>;
-  abstract crear(a: Agent, padre?: string | null): Chat;
+  abstract crear(a: Agent, padre?: string | null, enfocar?: boolean): Chat;
   fallo(e: unknown) {
     this.error.set((e as ErrorArgos).mensaje || String(e));
   }
@@ -396,7 +411,12 @@ export abstract class Control {
   }
   titulo(s: Chat) {
     return (
-      this.nombres[s.id] || s.mensajes[0]?.slice(0, 65) || "Nueva conversación"
+      this.nombres[s.id] ||
+      (s.padre
+        ? s.mensajes[0]?.replace(/^Tarea delegada por el orquestador\.\s*/i, "")
+        : s.mensajes[0]
+      )?.slice(0, 65) ||
+      "Nueva conversación"
     );
   }
   op(s: Chat) {
@@ -660,7 +680,13 @@ export abstract class Control {
   }
   escribir(s: Chat, t: string) {
     this.notas[s.id] = t;
-    this.menu.set(/^\/[^\s]*$/.test(t) ? "Comandos" : "");
+    this.menu.set(
+      !s.padre && s.mensajes.length && /^@\S*$/.test(t)
+        ? "Equipo"
+        : /^\/[^\s]*$/.test(t)
+          ? "Comandos"
+          : "",
+    );
   }
   insertar(s: Chat, t: string) {
     this.notas[s.id] = [this.notas[s.id]?.replace(/^\/[^\s]*$/, ""), t]
@@ -720,13 +746,18 @@ export abstract class Control {
     this.notas[s.id] = "";
     this.panel.set("Cola");
   }
+  abstract mandar(h: Chat, texto: string): Promise<void>;
   ejecutarCola(s: Chat) {
     if (
       !s.ocupado &&
-      !this.imagenes()[s.id] &&
-      !this.notas[s.id]?.trim() &&
+      !this.pendientes.has(s.id) &&
+      (s.padre || (!this.imagenes()[s.id] && !this.notas[s.id]?.trim())) &&
       this.cola[s.id]?.length
     ) {
+      if (s.padre) {
+        void this.mandar(s, this.cola[s.id].shift()!);
+        return;
+      }
       this.notas[s.id] = this.cola[s.id].shift()!;
       void this.enviar(s);
     }
@@ -747,7 +778,7 @@ export abstract class Control {
         linea,
       );
     if (!m || s.padre || !s.mensajes.length) return false;
-    const h = this.crear(this.identificar(m[1]), s.id);
+    const h = this.crear(this.identificar(m[1]), s.id, false);
     this.op(h).sub = this.op(s).sub;
     this.notas[h.id] = "Tarea delegada por el orquestador.\n" + m[2];
     void this.enviar(h);

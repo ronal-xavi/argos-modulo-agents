@@ -438,6 +438,75 @@
         } @empty {
         <p>Sin avisos en esta sesión.</p>
         } } @case ("Equipo") {
+        @if (porId().get(s.padre || s.id); as lider) {
+          <div class="ag-row"><b>Subagentes</b><span class="grow"></span>
+            <small>{{pendientesDe(lider.id).length}} por revisar</small></div>
+          @if (s.padre) {<button (click)="abrir(lider)">↗ Orquestador · {{lider.agente}}</button>}
+
+          @for (d of destinos(lider.id); track d.h.id) {
+            @let h = d.h;
+            <section class="miembro">
+              <div class="fila-equipo">
+                <button class="ir-sub" (click)="abrir(h)" [title]="titulo(h)">
+                  <span [class]="'ag-logo '+h.agente.toLowerCase()"><svg><use [attr.href]="'#aa-'+logos[h.agente]"/></svg></span>
+                  <b>{{titulo(h)}}</b>
+                </button>
+                @if (ocultas().has(h.id)) {<button (click)="abrir(h)">Reabrir</button>}
+                @else {<button class="cerrar-miembro" aria-label="Cerrar subpestaña" (click)="cerrarSub(h)"><svg><use href="#aa-x"/></svg></button>}
+              </div>
+              <small>{{'@'+d.nombre}} · {{porRevisar(h) ? 'Por revisar' : estadoChat(h)}}
+                @if (cola[h.id]?.length) { · {{cola[h.id].length}} en cola }
+              </small>
+              @if (h.fallo) {<small role="alert">{{h.fallo}}</small>}
+              @if (h.mensajes.length) {
+                <details><summary>Historial · {{turnos(h)}} turnos</summary>
+                  <div class="bitacora">
+                    @for (m of h.mensajes; track $index) {
+                      @if (m) {<b>{{$even ? 'Tú' : nombre(h.agente)}}</b><p>{{m}}</p>}
+                    }
+                  </div>
+                </details>
+              }
+              @if (porRevisar(h)) {
+                <p class="extracto">{{plano((h.mensajes.at(-1)||'').slice(0,400)).slice(0,180)}}</p>
+                <div class="fila-equipo">
+                  <button (click)="aprobar(h)">Aprobar informe</button>
+                  <button (click)="respuestas[h.id] = respuestas[h.id] || 'Revisa tu entrega y corrige lo siguiente: '; mensaje.focus()">Pedir cambios</button>
+                </div>
+              }
+              <form class="fila-equipo" (submit)="$event.preventDefault(); responder(h)">
+                <input #mensaje [attr.aria-label]="'Mensaje para '+titulo(h)" [value]="respuestas[h.id] || ''"
+                  (input)="respuestas[h.id]=mensaje.value" [placeholder]="h.ocupado ? 'Encolar mensaje…' : 'Escribe un mensaje…'"/>
+                <button class="primary" [disabled]="!respuestas[h.id]?.trim() || gestionSub()===h.id">{{h.ocupado ? 'Encolar' : 'Enviar'}}</button>
+              </form>
+              <div class="fila-equipo">
+                @if (h.ocupado) {
+                  <button (click)="pausa(h)">{{h.pausado?'Reanudar':'Pausar'}}</button>
+                  <button (click)="parar(h)">Detener</button>
+                }
+                @if (!ocupadoEquipo(h)) {
+                  @if (h.mensajes.length) {<button (click)="gestionarSub(h,'archivar')">Archivar</button>}
+                  <button class="borrar" (click)="gestionarSub(h,'eliminar')">Eliminar de Agents</button>
+                }
+                @if (cola[h.id]?.length && !h.ocupado) {
+                  <button (click)="ejecutarCola(h)">Continuar cola</button>
+                }
+              </div>
+            </section>
+          } @empty {<small>Sin subagentes activos.</small>}
+          @if (archivadasDe(lider.id).length) {
+            <details class="archivo-equipo">
+              <summary>Archivados · {{archivadasDe(lider.id).length}}</summary>
+              @for (h of archivadasDe(lider.id);track h.id) {
+                <div class="fila-equipo"><b>{{titulo(h)}}</b>
+                  <button (click)="gestionarSub(h,'restaurar')">Restaurar</button>
+                  <button class="borrar" (click)="gestionarSub(h,'eliminar')">Eliminar</button>
+                </div>
+              }
+            </details>
+          }
+        }
+        <b>Sesión y roles</b>
         <input
           #alias
           [value]="titulo(s)"
@@ -477,17 +546,8 @@
           ejecutar y sintetizar. Se admiten hasta cuatro por lote.
         </p>
         <p>
-          Usa @claude o @codex seguido de la tarea para delegar desde el
-          orquestador.
+          Escribe {{'@'}} para elegir un subagente, {{'@todos'}} para el equipo o /delegar para crear otro.
         </p>
-        } @if (porId().get(s.padre || s.id); as p) {
-        <button (click)="abrir(p)">Orquestador · {{ p.agente }}</button>
-        } @for (h of equipo(); track h.id) {
-        <button class="resource" (click)="abrir(h)">
-          ↳ {{ titulo(h) }}<small
-            >{{ h.ocupado ? "En curso" : h.fallo ? "Error" : "Lista" }}</small
-          >
-        </button>
         } } @case ("Permisos") {
         <p>
           El modo Implementar solicita aprobación para cada turno. El proveedor
@@ -831,7 +891,7 @@
 
 <ng-template #conversacion let-c let-p="p" let-g="g">
 @let s = comoChat(c);
-      @if (equipoDe(p).length) {
+      @if (visibles(p).length) {
       <div class="ag-subrow team">
         <svg aria-hidden="true"><use href="#aa-branch" /></svg>
         <div
@@ -852,12 +912,17 @@
             (click)="renombrando() !== h.id && abrir(h)"
             (dblclick)="h.padre && editarNombre(h)"
             (contextmenu)="abrirMenuTab($event, h.id, p)"
+            (auxclick)="$event.button === 1 && h.padre && cerrarSub(h)"
             (keydown)="tecladoTab($event, h, subsDe(p, g), p)"
           >
             @if (h.padre) {
             <ng-container
               *ngTemplateOutlet="etiqueta; context: { $implicit: h }"
             />
+            <button class="x cerrar-sub" title="Cerrar subpestaña (⌘W)" [attr.aria-label]="'Cerrar '+titulo(h)"
+              (click)="$event.stopPropagation(); cerrarSub(h)" (dblclick)="$event.stopPropagation()">
+              <svg aria-hidden="true"><use href="#aa-x" /></svg>
+            </button>
             } @else {
             <span [class]="'ag-logo ' + h.agente.toLowerCase()"
               ><svg aria-hidden="true">
@@ -897,7 +962,14 @@
           ><span class="ag-dot"></span>{{ estadoChat(s) }}</span
         >
         <span class="grow"></span>
-        @if (!s.padre && !equipoDe(s.id).length && s.mensajes.length) {
+        @if (historialEquipo(s.padre || s.id).length) {
+          <button class="ver-equipo" title="Gestionar subagentes" [attr.aria-pressed]="panel()==='Equipo'"
+            (click)="acciones('Equipo',s)">
+            <svg aria-hidden="true"><use href="#aa-branch" /></svg>
+            Equipo · {{ equipoDe(s.padre || s.id).length }}
+          </button>
+        }
+        @if (!s.padre && !visibles(s.id).length && s.mensajes.length) {
         <details class="delegate">
           <summary>
             <svg aria-hidden="true"><use href="#aa-plus" /></svg> Delegar
@@ -985,57 +1057,19 @@
           <small>Imágenes de la conversación</small>
           @for (archivo of anteriores; track archivo) {
           <ag-imagen [idChat]="s.id" [nombre]="archivo" />
-          } } @if (!s.padre && equipoDe(s.id).length) {
-          <div class="ag-results-box">
-            <div class="ag-row">
-              <b>Tareas delegadas</b><span class="grow"></span
-              ><small
-                >{{ entregas(equipoDe(s.id)) }} de {{ equipoDe(s.id).length }} informes
-                recibidos</small
-              >
-            </div>
-            @for (h of equipoDe(s.id); track h.id) {
-            <button (click)="abrir(h)">
-              <span [class]="'ag-logo ' + h.agente.toLowerCase()"
-                ><svg aria-hidden="true">
-                  <use [attr.href]="'#aa-' + logos[h.agente]" /></svg></span
-              ><span
-                ><b>{{ nombre(h.agente) }} · {{ titulo(h).slice(0, 35) }}</b
-                ><small
-                  >{{ plano((h.ocupado ? h.mensajes[0] : h.fallo ||
-                  h.mensajes.at(-1) || "Pendiente" ).slice(0, 400)).slice(0,
-                  160) }}</small
-                ></span
-              >
-              <span class="ag-status" [class]="color(h)"
-                >{{ h.ocupado || h.fallo || !h.mensajes.length ? estadoChat(h) :
-                aprobados[h.id] === h.mensajes.length ? "Aprobado" : "Por
-                revisar" }}</span
-              ><svg aria-hidden="true">
-                <use href="#aa-chevR" />
-              </svg>
-            </button>
-            @if ( !h.ocupado && !h.fallo && h.mensajes.length && aprobados[h.id]
-            !== h.mensajes.length ) {
-            <div class="ag-review ag-row">
-              <button
-                (click)="
-                          abrir(h);
-                          insertar(
-                            h,
-                            'Revisa tu entrega y corrige lo siguiente…'
-                          )
-                        "
-              >
-                Pedir cambios</button
-              ><button (click)="aprobar(h)">
-                <svg aria-hidden="true"><use href="#aa-check" /></svg>
-                Aprobar informe
+          } } @if (!s.padre && firma(s.id) && descartados()[s.id]!==firma(s.id)) {
+            <div class="aviso-entregas">
+              <button (click)="panel.set('Equipo')">
+                <svg aria-hidden="true"><use href="#aa-ok_circulo"/></svg>
+                {{pendientesDe(s.id).length}} por revisar · Ver equipo
               </button>
+              <button aria-label="Descartar aviso" (click)="descartar(s.id)"><svg><use href="#aa-x"/></svg></button>
             </div>
-            } }
-          </div>
-          } @if (s.ocupado) { @if (avances()[s.id]) {
+          }
+          @for (m of propuestasEquipo(s); track $index) {
+            <button class="proposal" (click)="distribuir(s,m.destino,m.texto,true)">Enviar a {{'@'+m.destino}} · {{m.texto}}</button>
+          }
+          @if (s.ocupado) { @if (avances()[s.id]) {
           <ag-md [texto]="avances()[s.id]" />
           }
           <p>
@@ -1082,6 +1116,11 @@
         </div>
       </div>
 
+      @if (avisoEquipo(); as aviso) {
+        @if (aviso.padre===s.id) {
+          <small class="equipo-aviso" role="status">{{aviso.texto}}</small>
+        }
+      }
       <div
         class="ag-compose composer"
         (dragover)="$event.preventDefault()"
@@ -1096,7 +1135,21 @@
           <div class="sectiontitle">
             {{ menu() }} <button (click)="menu.set('')">×</button>
           </div>
-          @switch (menu()) { @case ("Modelo") { @if (s.agente === "Gemini") {
+          @switch (menu()) { @case ("Equipo") {
+          @for (d of sugerencias(s); track d.h.id) {
+            <button class="destino" (click)="mencionar(s,'@'+d.nombre)">
+              <span class="ag-dot" [class]="color(d.h)"></span>
+              <b>{{'@'+d.nombre}}</b><small>{{nombre(d.h.agente)}} · {{estadoChat(d.h)}}</small>
+            </button>
+          }
+          @if(equipoDe(s.id).length) {
+            <button class="todos" (click)="mencionar(s,'@todos')">{{'@todos'}} · {{equipoDe(s.id).length}} subagentes</button>
+          }
+          <small>Nueva subtarea</small>
+          @for(a of proveedores; track a) {
+            <button (click)="mencionar(s,'/delegar '+a)">＋ {{nombre(a)}}</button>
+          }
+          } @case ("Modelo") { @if (s.agente === "Gemini") {
           <p>Usa el modelo predeterminado o escribe su identificador.</p>
           }
           <button [class.chosen]="!modelo(s)" (click)="elegir(s, '')">
@@ -1259,8 +1312,8 @@
             >{{ op(s).mcp ? "MCP" : "CLI local" }}</small
           >
           @if (s.ocupado) {
-          <button [disabled]="!notas[s.id]?.trim()" (click)="encolar(s)">
-            Encolar</button
+          <button [disabled]="!notas[s.id]?.trim()" (click)="esMencion(s) ? dirigir(s) : encolar(s)">
+            {{esMencion(s) ? "Enviar al equipo" : "Encolar"}}</button
           ><button class="primary send" aria-label="Detener" (click)="parar(s)">
             ■
           </button>
@@ -1268,7 +1321,7 @@
           <button
             class="primary send"
             aria-label="Enviar"
-            [disabled]="!notas[s.id]?.trim() || pendientes.has(s.id)"
+            [disabled]="!notas[s.id]?.trim() || (!esMencion(s) && pendientes.has(s.id)) || enrutando().has(s.id)"
             (click)="enviar(s)"
           >
             <svg aria-hidden="true"><use href="#aa-flecha_arriba" /></svg>

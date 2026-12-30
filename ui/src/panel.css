@@ -1635,3 +1635,66 @@ button.primary {
 .ag-root .ag-chat.claude .ag-pasos > summary {
   font-size: calc(16px * var(--letra, 1));
 }
+
+/* Las acciones del equipo comparten los controles y colores del Core. */
+.ag-root .ag-subtab:has(.cerrar-sub) { padding-right: 4px; }
+.ag-root .ag-subtab .cerrar-sub { width: 20px; height: 20px; padding: 3px; }
+.ag-root .ver-equipo[aria-pressed="true"] { background: var(--sel); color: var(--accent); }
+.aviso-entregas, .fila-equipo {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.aviso-entregas {
+  width: fit-content;
+  border: var(--rule);
+  border-radius: 7px;
+  background: var(--panel);
+  margin: 8px 0;
+}
+.ag-root .aviso-entregas button:first-child { color: var(--accent); }
+.miembro {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 7px;
+  padding: 10px 0;
+  border-top: var(--rule);
+  overflow-wrap: anywhere;
+}
+.miembro .extracto { margin: 0; line-height: 1.5; font-size: var(--small); }
+.ag-root .miembro button, .ag-root .archivo-equipo button { padding: 3px 7px; }
+.ag-root .miembro .ir-sub { flex: 1; justify-content: start; min-width: 0; padding-left: 0; }
+.miembro .ir-sub b, .archivo-equipo b, .destino b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.ag-root .miembro summary, .ag-root .archivo-equipo summary {
+  padding: 3px 0;
+  font-size: var(--small);
+  cursor: pointer;
+}
+.miembro .bitacora {
+  margin-top: 6px; padding: 10px; max-height: 260px;
+  border: var(--rule); border-radius: 6px; overflow: auto; background: var(--win);
+}
+.bitacora p { white-space: pre-wrap; margin: 4px 0 10px; }
+.miembro .fila-equipo:empty { display: none; }
+.miembro form input { flex: 1; }
+.miembro form button { flex: none; }
+.ag-root .miembro .borrar, .ag-root .archivo-equipo .borrar { color: var(--bad); }
+.ag-root .popup .destino small { margin-left: auto; flex: none; }
+.ag-root .popup .todos { color: var(--accent); border-bottom: var(--rule); border-radius: 0; }
+.ag-root .ag-tab .x.cerrar-sub { opacity: .75; }
+.ag-root .ag-tab .x.cerrar-sub:hover { opacity: 1; }
+.equipo-aviso {
+  color: var(--accent);
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 12px;
+}

@@ -83,7 +83,17 @@ else:
     assert len(rpc('listar'))==2
     rpc('enviar',dict(hija,padre=hija['id'],id=str(uuid.uuid4())),ok=False)
     rpc('enviar',dict(hija,id='../x'),ok=False)
+    sub=dict(workspace='w',id=hija['id'],padre=padre['id'],accion='archivar',mensajes=2)
+    rpc('gestionarSubtarea',sub,ok=False)
+    rpc('gestionarSubtarea',sub,ws='otro',write=True,ok=False)
+    rpc('gestionarSubtarea',dict(sub,padre=hija['id']),write=True,ok=False)
+    rpc('gestionarSubtarea',dict(sub,mensajes=0),write=True,ok=False)
+    rpc('gestionarSubtarea',sub,write=True)
+    assert next(x for x in rpc('listar') if x['id']==hija['id'])['archivada']
+    rpc('enviar',hija,ok=False)
+    rpc('gestionarSubtarea',dict(sub,accion='restaurar'),write=True)
     rpc('enviar',dict(hija,texto='esperar'))
+    rpc('gestionarSubtarea',dict(sub,accion='eliminar',mensajes=3),write=True,ok=False)
     rpc('enviar',hija,ok=False)
     rpc('gestionarHistorial',dict(workspace='w',agente='Codex',id=padre['id'],accion='archivar',local=True),ok=False,write=True)
     rpc('pausar',dict(id=hija['id'],pausar=True))
@@ -200,6 +210,9 @@ else:
     retirado=dict(hija,padre=None,id=str(uuid.uuid4()),opciones=dict(sub='temporal'))
     Path(tmp,'temporal').mkdir();rpc('enviar',retirado);fin();Path(tmp,'temporal').rmdir()
     rpc('gestionarHistorial',dict(consulta,id=retirado['id'],local=True,accion='eliminar'),write=True)
+    rpc('gestionarSubtarea',dict(sub,accion='eliminar',mensajes=len(mio(hija)['mensajes'])),write=True)
+    assert not any(x['id']==hija['id'] for x in rpc('listar'))
+    assert mio(padre)['mensajes']
     # Un registro dañado no oculta los demás.
     total=len(rpc('listar'))
     next(Path(tmp).glob('ws-*')).joinpath(str(uuid.uuid4())+'.json').write_text('{')

@@ -1,4 +1,4 @@
-# Agents 0.5.1 para Argos Core
+# Agents 0.6.0 para Argos Core
 
 Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 
@@ -36,6 +36,12 @@ En Codex, Archivar y Restaurar mueven el hilo entre Activas y Archivadas mediant
 ## Orquestación
 
 La pestaña principal es el orquestador. Tras la primera instrucción usa Delegar, un rol de Equipo o escribe @claude, @codex, @gemini o @opencode seguido de la tarea. Cada subtarea recibe su propia instrucción y parte en modo consulta. No hay memoria compartida automática.
+
+Desde el orquestador, escribe `@` y elige un integrante para continuar su conversación sin cambiar de pestaña. Si hay un solo Claude, `@claude revisa los cambios` continúa su hilo. Si hay varios, usa el alias sugerido. Si aún no hay ninguno, se crea uno. Usa `/delegar Claude revisa los cambios` para crear otra subtarea. Con `@todos` se confirman los destinatarios del equipo actual antes de enviar. Cada turno consume la cuota de su proveedor y mantiene sus permisos.
+
+Cerrar una subpestaña con la × o ⌘W conserva el trabajo en curso. En **Equipo** puedes reabrirla, detener la ejecución, enviar mensajes, revisar informes y pedir cambios. Si está ocupada, el mensaje queda en cola. Si deniegas el permiso, recupera el texto en Equipo. Las colas y borradores son temporales. Archivar retira al agente de las menciones hasta restaurarlo. Eliminar de Agents borra su copia local tras confirmar y conserva los archivos del proyecto y el historial propio de la CLI.
+
+Con las propuestas activas, el orquestador recibe los alias del equipo y sus proveedores. Puede proponer `/mensaje @alias texto` para un hilo existente. Revisa y confirma antes de enviar.
 
 En Equipo, activa propuestas de delegación para pedir al orquestador líneas con el formato /delegar Claude tarea. Puedes ejecutar cada una o aprobar un lote de hasta cuatro. El lote autorizado devuelve las respuestas al orquestador para sintetizarlas. Si existe un borrador o el orquestador está ocupado o fuera de modo consulta, la síntesis queda en la cola. Si alguna subtarea falla no se genera una síntesis parcial automática.
 

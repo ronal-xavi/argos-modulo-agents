@@ -20,7 +20,7 @@
     height: 94vh;
   }
 </style>
-<body class="marco">
+<body class="marco" data-theme="dark">
   <script src="../ui/dist/browser/main.js"></script>
   <script type="module">
     const wait = () => new Promise((r) => setTimeout(r, 70)),
@@ -45,7 +45,7 @@
           },
         },
         comandos: { manejar: () => () => {} },
-        avisos: { confirmar: async () => true, info: () => {} },
+        avisos: { confirmar: async () => true, info: () => {}, error: () => {} },
         escuchar: (k, fn) => {
           eventos[k] = fn;
           return () => {};
@@ -79,7 +79,7 @@
             (t.opciones.esfuerzo !== "high" || t.modelo !== "demo")
           )
             throw Error("Opciones perdidas");
-          if (m === "gestionarHistorial") {
+          if (m === "gestionarHistorial" || m === "gestionarSubtarea") {
             if (t.accion === "eliminar")
               chats = chats.filter((c) => c.id !== t.id);
             else
@@ -562,6 +562,75 @@
       if (q("ag-oficina") || q(".en-oficina"))
         throw Error("Volver a las conversaciones");
       igual(q("[data-chat]").dataset.chat, "h2", "Conversación completa");
+      // Ciclo del equipo en sesiones aisladas.
+      chats = [chat("jefe"),chat("uno","jefe"),chat("dos","jefe"),chat("otro"),chat("fuera","otro")];
+      localStorage.setItem("argos.agents.tabs.demo", JSON.stringify({tabs:["jefe"], id:"jefe"}));
+      await montar();
+      const jefe=()=>q('[data-chat="jefe"]');
+      const enviarMencion=async t=>{
+        const area=jefe().querySelector("textarea");
+        area.value=t;
+        area.dispatchEvent(new Event("input",{bubbles:true}));
+        await wait();
+        area.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+        await wait(); await wait();
+      };
+      const cerrarUno = '[data-tab="uno"] .cerrar-sub';
+      await click(cerrarUno);
+      await montar();
+      igual(!!q(cerrarUno),false,"Subpestaña cerrada tras volver");
+      await click('.ag-subtab[data-tab="dos"]');
+      const borrador=q('[data-chat="dos"] textarea');
+      borrador.value="Borrador protegido";
+      borrador.dispatchEvent(new Event("input",{bubbles:true}));
+      await wait();
+      await click('.ag-subtab[data-tab="jefe"]');
+      await enviarMencion("@claude ¿cómo va?");
+      igual(chats.length,5,"No duplicar agentes ambiguos");
+      igual(chats[1].mensajes.length,2,"Mención ambigua sin enviar");
+      await enviarMencion("@tarea-uno continúa");
+      igual(chats[1].mensajes.at(-2),"continúa","Reusar hilo cerrado");
+      igual(!!q(cerrarUno),false,"Conservar subpestaña cerrada");
+      igual(!!jefe(),true,"Foco del orquestador");
+      await enviarMencion("@todos estado");
+      igual(chats[1].mensajes.at(-2),"estado","Difusión al primero");
+      igual(chats[2].mensajes.at(-2),"estado","Difusión al segundo");
+      igual(chats[4].mensajes.length,2,"Otro equipo aislado");
+      await click('.ag-subtab[data-tab="dos"]');
+      igual(q('[data-chat="dos"] textarea').value,"Borrador protegido","Conservar borrador");
+      await click('.ag-subtab[data-tab="jefe"]');
+      chats[1].ocupado=true;
+      await enviarMencion("@tarea-uno en espera");
+      igual(chats[1].mensajes.at(-2),"estado","En cola");
+      chats[1].ocupado=false;
+      eventos.fin({workspace:"demo",id:"uno",guardado:true});
+      await wait();await wait();
+      igual(chats[1].mensajes.at(-2),"en espera","Despachar cola");
+      await click(".ver-equipo");
+      await pulsar(".miembro button","Reabrir");
+      igual(!!q(cerrarUno),true,"Reabrir desde equipo");
+      await click('.ag-subtab[data-tab="jefe"]');
+      await click(".ver-equipo");
+      await pulsar(".miembro button","Aprobar informe");
+      await pulsar(".miembro button","Aprobar informe");
+      igual(!!q(".aviso-entregas"),false,"Descartar informes ya aprobados");
+      await pulsar(".miembro button","Archivar");
+      igual(!!q(".archivo-equipo"),true,"Archivo local");
+      await click(".archivo-equipo summary");
+      await pulsar(".archivo-equipo button","Restaurar");
+      igual(document.querySelectorAll(".miembro").length,2,"Restaurar equipo");
+      await pulsar(".miembro button","Eliminar de Agents");
+      igual(chats.length,4,"Eliminar una sola subtarea");
+      igual(!!jefe(),true,"El orquestador se conserva");
+      const ultima=chats.find(s=>s.padre==="jefe");
+      ultima.agente="Gemini";
+      const cantidad=ultima.mensajes.length;
+      await enviarMencion("@gemini Prueba permiso");
+      await pulsar(".ag-info button","Denegar");
+      await wait();
+      igual(ultima.mensajes.length,cantidad,"Permiso denegado");
+      if (!q(".miembro form input")) await click(".ver-equipo");
+      igual(q(".miembro form input").value,"Prueba permiso","Recuperar mensaje denegado");
       document.body.insertAdjacentHTML(
         "beforeend",
         "<strong>QA " + "OK</strong>",

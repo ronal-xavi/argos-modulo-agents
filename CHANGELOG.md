@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.6.0
+
+- Equipo permite cerrar y reabrir subpestañas, detener tareas, archivar, restaurar y eliminar la copia local de una subtarea.
+- El orquestador puede enviar mensajes a hilos existentes mediante menciones y confirmar envíos a todo el equipo. Se conservan los borradores y los permisos de cada sesión.
+- Los informes pendientes aparecen en un aviso descartable y se revisan desde Equipo u Oficina.
+
 ## 0.5.1
 
 - En la Oficina, el chat se abre pegado a la derecha y su ancho se cambia arrastrando el borde. Solo flota en ventanas muy estrechas.

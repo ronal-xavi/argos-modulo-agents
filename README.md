@@ -1,4 +1,4 @@
-# Agents 0.6.1 para Argos Core
+# Agents 0.6.2 para Argos Core
 
 Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 
@@ -36,6 +36,10 @@ En Codex, Archivar y Restaurar mueven el hilo entre Activas y Archivadas mediant
 ## Orquestación
 
 La pestaña principal es el orquestador. Tras la primera instrucción usa Delegar, un rol de Equipo o escribe @claude, @codex, @gemini o @opencode seguido de la tarea. Cada subtarea recibe su propia instrucción y parte en modo consulta. No hay memoria compartida automática.
+
+Al escribir `@` en una conversación iniciada, elige un subagente del equipo o indica un nombre con el formato `@proveedor-nombre`. Por ejemplo, `@codex-swagger revisa el contrato` crea un hilo de Codex llamado `codex-swagger` y las siguientes menciones lo reutilizan. El alias admite letras latinas sin tilde, números y guiones, hasta 32 caracteres en total. Si renombras el hilo, cambia también su alias.
+
+Si quieres que el orquestador redacte el encargo con contexto, escribe por ejemplo `Mándale a @codex que revise si el Swagger está en Git`. Revisa y edita el borrador antes de enviarlo. Puedes crear el subagente si no existe o elegir un hilo abierto de ese proveedor. Esta petición no requiere activar las propuestas de delegación.
 
 Desde el orquestador, escribe `@` y elige un integrante para continuar su conversación sin cambiar de pestaña. Si hay un solo Claude, `@claude revisa los cambios` continúa su hilo. Si hay varios, usa el alias sugerido. Si aún no hay ninguno, se crea uno. Usa `/delegar Claude revisa los cambios` para crear otra subtarea. Con `@todos` se confirman los destinatarios del equipo actual antes de enviar. Cada turno consume la cuota de su proveedor y mantiene sus permisos.
 

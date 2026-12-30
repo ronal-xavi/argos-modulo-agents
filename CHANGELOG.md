@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.6.2
+
+- El menú de menciones permite seleccionar subagentes y crear hilos con nombre como `@codex-swagger` en el equipo del orquestador.
+- «Mándale a @codex que…» abre un borrador editable preparado por el orquestador. Argos envía el encargo solo al aprobarlo. Las menciones al inicio siguen siendo directas.
+- Durante la redacción, Argos desactiva las herramientas internas de Claude y mantiene la sesión en modo de consulta.
+
 ## 0.6.1
 
 - La Oficina queda centrada al cambiar el ancho de los paneles.

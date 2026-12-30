@@ -311,6 +311,7 @@ export abstract class Pestanas extends Control {
   }
 
   // ---- Guardar y recuperar ----
+  protected readonly resueltos = new Map<string, number>();
 
   clave() {
     return "argos.agents.tabs." + this.ws()?.id;
@@ -334,6 +335,7 @@ export abstract class Pestanas extends Control {
             .map(([p, g]) => [p, plano(g.vista())]),
           fijadas: [...this.fijadas()],
           ocultas: [...this.ocultas()],
+          encargosResueltos: Object.fromEntries(this.resueltos),
         }),
       );
     } catch {}
@@ -353,6 +355,11 @@ export abstract class Pestanas extends Control {
       e = JSON.parse(localStorage.getItem(this.clave()) || "{}") ?? {};
     } catch {}
     const ver = new Map(lista.map((s) => [s.id, s]));
+    this.resueltos.clear();
+    for (const s of lista) {
+      if (s.opciones?.preparar && e["encargosResueltos"]?.[s.id] === s.mensajes.length)
+        this.resueltos.set(s.id, s.mensajes.length);
+    }
     this.ocultas.set(
       new Set(
         Array.isArray(e["ocultas"])

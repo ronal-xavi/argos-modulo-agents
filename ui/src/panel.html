@@ -1048,7 +1048,24 @@
             ><b>{{ nombre(s.agente) }}</b
             ><small>{{ s.modelo || "Modelo de la CLI" }}</small>
           </div>
-          <ag-md [texto]="m" />
+          @if ($last && encargo(s); as b) {
+            <section class="ag-encargo">
+              <b>Borrador para {{'@'+b.destino}}</b>
+              <textarea #borrador rows="6" aria-label="Mensaje al subagente" [value]="m" (input)="0"></textarea>
+              <div>
+                @for (d of b.opciones; track d.h.id) {
+                  <button class="primary" [disabled]="!borrador.value.trim() || gestionSub()===d.h.id" (click)="aprobarEncargo(s,borrador.value,d.h.id)">
+                    {{d.h.ocupado ? 'Encolar para' : 'Enviar a'}} {{'@'+d.nombre}}
+                  </button>
+                } @empty {
+                  @if (b.proveedor) {
+                    <button class="primary" [disabled]="!borrador.value.trim()" (click)="aprobarEncargo(s,borrador.value)">Crear {{b.alias ? "@"+b.alias : b.proveedor}} y enviar</button>
+                  } @else { <small>Destinatario no disponible. Revisa el alias en Equipo.</small> }
+                }
+                <button (click)="descartarEncargo(s)">Descartar</button>
+              </div>
+            </section>
+          } @else { <ag-md [texto]="m" /> }
           } @else {
           <small>Turno sin respuesta</small>
           } } @for (archivo of s.imagenes?.[$index]; track archivo) {
@@ -1142,12 +1159,24 @@
               <b>{{'@'+d.nombre}}</b><small>{{nombre(d.h.agente)}} · {{estadoChat(d.h)}}</small>
             </button>
           }
+          @if(sugerirAlta(s); as alta) {
+            <button class="alta-nombre" (click)="mencionar(s,'@'+alta.alias)">＋ Crear {{'@'+alta.alias}} · {{nombre(alta.proveedor)}}</button>
+          }
+          @if(!notas[s.id].trimStart().startsWith('@')) {
+            <small>Usa un nombre, por ejemplo {{'@codex-swagger'}}</small>
+            @if(!equipoDe(s.id).length && !sugerirAlta(s)) {
+              @for(a of proveedores; track a) {
+                <button (click)="mencionar(s,'@'+a.toLowerCase())">＋ {{nombre(a)}}</button>
+              }
+            }
+          } @else {
           @if(equipoDe(s.id).length) {
             <button class="todos" (click)="mencionar(s,'@todos')">{{'@todos'}} · {{equipoDe(s.id).length}} subagentes</button>
           }
-          <small>Nueva subtarea</small>
+          <small>Nueva subtarea · {{'@codex-nombre'}}</small>
           @for(a of proveedores; track a) {
             <button (click)="mencionar(s,'/delegar '+a)">＋ {{nombre(a)}}</button>
+          }
           }
           } @case ("Modelo") { @if (s.agente === "Gemini") {
           <p>Usa el modelo predeterminado o escribe su identificador.</p>

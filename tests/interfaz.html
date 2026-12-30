@@ -75,7 +75,7 @@
           if (m === "cambios") return "+Nueva línea";
           if (
             m === "enviar" &&
-            !t.padre &&
+            !t.padre && !t.opciones.preparar &&
             (t.opciones.esfuerzo !== "high" || t.modelo !== "demo")
           )
             throw Error("Opciones perdidas");
@@ -96,7 +96,8 @@
                 ? "## Título\n\nTexto **fuerte** y `código` <img src=x onerror=alert(1)>\n\n- uno\n- [x] dos\n\n| A | B |\n| --- | ---: |\n| 1 | 2 |\n\n```ts\nconst a = 1 < 2;\n```\n\n[malo](javascript:alert(1)) [bueno](https://example.com)"
                 : "Respuesta de prueba";
           if (anterior) {
-            anterior.mensajes.push(t.texto, respuesta);
+            if (t.opciones.preparar) anterior.opciones=t.opciones;
+            anterior.mensajes.push(t.texto, t.opciones.preparar ? "Comprueba el commit del contrato." : respuesta);
           } else {
             chats.push({
               ...t,
@@ -568,7 +569,7 @@
       await montar();
       const jefe=()=>q('[data-chat="jefe"]');
       const enviarMencion=async t=>{
-        const area=jefe().querySelector("textarea");
+        const area=jefe().querySelector(".ag-compose textarea");
         area.value=t;
         area.dispatchEvent(new Event("input",{bubbles:true}));
         await wait();
@@ -631,6 +632,57 @@
       igual(ultima.mensajes.length,cantidad,"Permiso denegado");
       if (!q(".miembro form input")) await click(".ver-equipo");
       igual(q(".miembro form input").value,"Prueba permiso","Recuperar mensaje denegado");
+      chats=[{...chat("jefe"),agente:"Claude"}];
+      await montar();
+      await enviarMencion("mandale a @codex que revise el swagger si esta comiteado o no");
+      igual(chats.length,1,"Esperar aprobación");
+      const propuesta=q(".ag-encargo textarea");
+      igual(propuesta.value,"Comprueba el commit del contrato.","Borrador de Claude");
+      propuesta.value="Revisa el contrato sin modificar archivos.";
+      propuesta.dispatchEvent(new Event("input",{bubbles:true}));
+      await click(".ag-encargo .primary");
+      igual(chats.length,2,"Crear al aprobar");
+      igual(chats[1].agente,"Codex","Destino correcto");
+      igual(chats[1].padre,"jefe","Orquestador correcto");
+      igual(chats[1].mensajes[0].endsWith(propuesta.value),true,"Enviar texto editado");
+      await enviarMencion("Por favor, mándale a @Codex que compruebe el commit");
+      await click(".ag-encargo .primary");
+      igual(chats.length,2,"Reusar Codex");
+      igual(chats[1].mensajes.length,4,"Segundo mensaje");
+      await enviarMencion("Pídele a @codex que revise otra vez");
+      await pulsar(".ag-encargo button","Descartar");
+      igual(chats[1].mensajes.length,4,"Descartar sin enviar");
+      await montar();
+      igual(!!q(".ag-encargo"),false,"No recuperar una propuesta descartada");
+      const escribirAlias=async texto=>{
+        const campo=jefe().querySelector(".ag-compose textarea");
+        campo.value=texto;
+        campo.dispatchEvent(new Event("input",{bubbles:true}));
+        await wait();
+        return campo;
+      };
+      await escribirAlias("contacto@empresa");
+      igual(!!q(".popup .destino"),false,"Ignorar correo");
+      await escribirAlias("Mándale a @");
+      igual(document.querySelectorAll(".popup .destino").length,1,"Lista en medio de la orden");
+      const campoAlias=await escribirAlias("Mándale a @codex-swagger");
+      await click(".popup .alta-nombre");
+      igual(campoAlias.value,"Mándale a @codex-swagger ","Conservar la orden");
+      await enviarMencion(campoAlias.value+"que revise el swagger");
+      igual(chats.length,2,"No crear antes de confirmar el borrador");
+      await click(".ag-encargo .primary");
+      igual(chats.length,3,"Crear segundo Codex con alias");
+      await montar();
+      const directo=await escribirAlias("@codex-swagg");
+      await click(".popup .destino");
+      igual(directo.value,"@codex-swagger ","Completar alias guardado");
+      await enviarMencion(directo.value+"continúa");
+      igual(chats[2].mensajes.at(-2),"continúa","Recuperar Codex por nombre");
+      igual(chats.length,3,"Evitar duplicados");
+      await enviarMencion("@claude-api revisa el cambio");
+      igual(chats[3].agente,"Claude","Alta directa con nombre");
+      await enviarMencion("@claude-api sigue");
+      igual(chats.length,4,"Reutilizar Claude nombrado");
       document.body.insertAdjacentHTML(
         "beforeend",
         "<strong>QA " + "OK</strong>",

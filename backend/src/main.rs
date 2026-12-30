@@ -62,6 +62,7 @@ struct Opciones {
     mcp: bool,
     agente: String,
     coordinar: bool,
+    preparar: bool,
     #[serde(skip_serializing)]
     destinos: Vec<String>,
 }
@@ -297,7 +298,8 @@ fn ejecutar(
     lectura: &Arc<Mutex<Lectura>>,
 ) -> Result<(String, String), String> {
     let op = &s.opciones;
-    let editar = op.modo == "Implementar";
+    let preparar = op.preparar && s.padre.is_none();
+    let editar = !preparar && op.modo == "Implementar";
     let mut cmd = match s.agente {
         Agente::Gemini => {
             let mut cmd = Command::new("gemini");
@@ -353,20 +355,18 @@ fn ejecutar(
                 "--verbose",
                 "--permission-mode",
                 "dontAsk",
-                "--tools",
-                if editar {
-                    "Read,Grep,Glob,Write,Edit"
-                } else {
-                    "Read,Grep,Glob"
-                },
-                "--allowedTools",
-                if editar {
-                    "Read,Grep,Glob,Write,Edit"
-                } else {
-                    "Read,Grep,Glob"
-                },
             ]);
-            if !op.mcp {
+            if preparar {
+                cmd.args(["--tools", ""]);
+            } else {
+                let herramientas = if editar {
+                    "Read,Grep,Glob,Write,Edit"
+                } else {
+                    "Read,Grep,Glob"
+                };
+                cmd.args(["--tools", herramientas, "--allowedTools", herramientas]);
+            }
+            if preparar || !op.mcp {
                 cmd.arg("--strict-mcp-config");
             }
             if !op.agente.is_empty() {
@@ -521,17 +521,21 @@ fn ejecutar(
     });
     let mut entrada = hijo.stdin.take().unwrap();
     let mut prompt = s.mensajes.last().unwrap().clone();
-    if op.modo == "Planificar" {
+    if !preparar && op.modo == "Planificar" {
         prompt =
             format!("Prepara un plan con pasos y dependencias, sin modificar archivos.\n{prompt}")
     }
-    if op.modo == "Revisar" {
+    if !preparar && op.modo == "Revisar" {
         prompt = format!("Revisa riesgos, errores y pruebas. Cita archivos y líneas.\n{prompt}")
     }
     if s.hilo.is_none() && s.mensajes.len() > 1 {
         prompt = format!("{}\n{prompt}", contexto_previo(&s.mensajes))
     }
-    if op.coordinar && s.padre.is_none() {
+    if preparar {
+        prompt = format!(
+            "Argos se encarga de la delegación tras la aprobación del usuario. Tu única tarea es redactar el mensaje para el destinatario indicado. No uses herramientas, agentes, plugins ni comandos, ni intentes enviar el mensaje o resolver la tarea. Devuelve solo el borrador en texto plano, sin preámbulo ni /delegar ni /mensaje. Incluye el contexto mínimo necesario de esta conversación, repositorio, referencias, restricciones y resultado esperado cuando proceda. No incluyas secretos, no inventes datos y distingue lo pendiente de lo comprobado.\n{prompt}"
+        )
+    } else if op.coordinar && s.padre.is_none() {
         let equipo = op
             .destinos
             .iter()

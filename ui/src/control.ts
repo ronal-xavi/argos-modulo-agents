@@ -9,6 +9,7 @@ export interface Opciones {
   mcp: boolean;
   agente: string;
   coordinar: boolean;
+  preparar?: boolean;
 }
 export interface Chat {
   id: string;
@@ -678,10 +679,13 @@ export abstract class Control {
       this.fallo(e);
     }
   }
+  mencionParcial(t: string) {
+    return /(?:^|\s)@([\p{L}\p{N}_-]*)$/u.exec(t)?.[1];
+  }
   escribir(s: Chat, t: string) {
     this.notas[s.id] = t;
     this.menu.set(
-      !s.padre && s.mensajes.length && /^@\S*$/.test(t)
+      !s.padre && s.mensajes.length && this.mencionParcial(t) !== undefined
         ? "Equipo"
         : /^\/[^\s]*$/.test(t)
           ? "Comandos"
@@ -697,7 +701,7 @@ export abstract class Control {
   }
   enfocarTexto(id: string) {
     this.host.nativeElement
-      .querySelector(`[data-chat="${id}"] textarea`)
+      .querySelector(`[data-chat="${id}"] .ag-compose textarea`)
       ?.focus();
   }
   async adjuntar(s: Chat, f: FileList | null) {
@@ -763,7 +767,10 @@ export abstract class Control {
     }
   }
   propuesta(s: Chat) {
-    return !s.padre && this.op(s).coordinar && !s.ocupado
+    return !s.padre &&
+      !s.opciones?.preparar &&
+      this.op(s).coordinar &&
+      !s.ocupado
       ? s.mensajes
           .at(-1)
           ?.split("\n")
@@ -772,13 +779,14 @@ export abstract class Control {
           ) || []
       : [];
   }
-  delegar(s: Chat, linea: string) {
+  delegar(s: Chat, linea: string, alias?: string) {
     const m =
       /^(?:\/delegar\s+|@)(claude|codex|gemini|opencode)\s+([\s\S]+)/i.exec(
         linea,
       );
     if (!m || s.padre || !s.mensajes.length) return false;
     const h = this.crear(this.identificar(m[1]), s.id, false);
+    if (alias) this.nombrar(h, alias);
     this.op(h).sub = this.op(s).sub;
     this.notas[h.id] = "Tarea delegada por el orquestador.\n" + m[2];
     void this.enviar(h);

@@ -49,7 +49,11 @@ else:
     if prompt=='sin sesion':
         print(json.dumps(dict(type='assistant',error='authentication_failed')))
         sys.exit(1)
-    assert 'Read,Grep,Glob' in args
+    if 'mandale a @codex' in prompt:
+        assert 'solo el borrador' in prompt and 'Equipo disponible' not in prompt
+        assert args[args.index('--tools')+1]=='' and '--strict-mcp-config' in args
+    else:
+        assert 'Read,Grep,Glob' in args
     if '--input-format' in args: assert json.loads(prompt)['message']['content'][0]['type']=='image'
     print(json.dumps(dict(result='ok',session_id=hilo)))
 """)
@@ -179,6 +183,10 @@ else:
         for i in range(2):
             rpc("enviar",dict(turno,autorizado=True));fin()
         assert next(x for x in rpc("listar") if x["id"]==turno["id"])["mensajes"]==['hola','ok','hola','ok']
+    jefe=dict(padre,id=str(uuid.uuid4()),agente='Claude',texto='mandale a @codex que revise el swagger si esta comiteado o no',opciones=dict(preparar=True,coordinar=True))
+    rpc('enviar',jefe);fin()
+    preparado=next(x for x in rpc('listar') if x['id']==jefe['id'])
+    assert preparado['mensajes']==[jefe['texto'],'ok'] and preparado['opciones']['preparar']
     fallo=dict(hija,id=str(uuid.uuid4()),texto='sin sesion')
     rpc('enviar',fallo);fin()
     assert 'claude auth login' in next(x for x in rpc('listar') if x['id']==fallo['id'])['fallo']

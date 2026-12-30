@@ -411,10 +411,12 @@ class Agents extends Equipo {
     }
     const modelo = this.modelo(s);
     const imagen = directo ? undefined : this.imagenes()[s.id];
+    const preparar = !s.padre && !!this.destinoEncargo(texto);
     const opciones = {
       ...this.op(s),
+      preparar,
       destinos:
-        !s.padre && this.op(s).coordinar
+        !preparar && !s.padre && this.op(s).coordinar
           ? this.destinos(s.id).map(
               ({ nombre, h }) => "@" + nombre + " (" + h.agente + ")",
             )

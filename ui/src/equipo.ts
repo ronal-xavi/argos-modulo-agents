@@ -27,6 +27,7 @@ export abstract class Equipo extends Pestanas {
   abstract ocupadoEquipo(h: Chat): boolean;
 
   limpiarEquipo() {
+    this.resueltos.clear();
     this.gestionSub.set("");
     this.enrutando.set(new Set());
     this.descartados.set({});
@@ -140,16 +141,38 @@ export abstract class Equipo extends Pestanas {
         return { h, nombre };
       });
   }
+  nuevoConNombre(p: Chat, destino: string) {
+    const alias = destino.toLowerCase();
+    if (!/^[a-z]+-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(alias) || alias.length > 32)
+      return;
+    const proveedor = this.proveedores.find((a) =>
+      alias.startsWith(clave(a) + "-"),
+    );
+    if (
+      !proveedor ||
+      this.historialEquipo(p.id).some((h) => this.alias(h) === alias) ||
+      this.destinos(p.id).some((d) => d.nombre === alias)
+    )
+      return;
+    return { alias, proveedor };
+  }
+  sugerirAlta(p: Chat) {
+    return this.nuevoConNombre(
+      p,
+      this.mencionParcial(this.notas[p.id] || "") || "",
+    );
+  }
   sugerencias(p: Chat) {
-    const filtro = clave(this.notas[p.id]?.slice(1) || "");
+    const filtro = clave(this.mencionParcial(this.notas[p.id] || "") || "");
     return this.destinos(p.id).filter(
       ({ nombre, h }) =>
         nombre.includes(filtro) || clave(h.agente).includes(filtro),
     );
   }
   mencionar(p: Chat, texto: string) {
-    const contenido = this.notas[p.id]?.replace(/^@\S*\s*/, "") || "";
-    this.notas[p.id] = texto + " " + contenido;
+    const original = this.notas[p.id] || "";
+    const inicio = original.slice(0, Math.max(0, original.lastIndexOf("@")));
+    this.notas[p.id] = inicio + texto + " ";
     this.menu.set("");
     this.enfocarTexto(p.id);
   }
@@ -190,6 +213,17 @@ export abstract class Equipo extends Pestanas {
         todos ||
         (proveedor ? h.agente === proveedor : nombre === clave(destino)),
     );
+    if (!elegidos.length && !propuesta) {
+      const alta = this.nuevoConNombre(p, destino);
+      if (alta) {
+        this.menu.set("");
+        return this.delegar(
+          p,
+          "/delegar " + alta.proveedor + " " + texto,
+          alta.alias,
+        );
+      }
+    }
     if (!todos && proveedor && !elegidos.length && !propuesta) {
       this.menu.set("");
       this.delegar(p, "/delegar " + proveedor + " " + texto);
@@ -290,7 +324,60 @@ export abstract class Equipo extends Pestanas {
     )
       this.notas[p.id] = "";
   }
+  destinoEncargo(texto: string) {
+    const orden =
+      /^(?:por favor[, ]+)?(?:puedes\s+)?(?:m[aá]nda(?:le)?|env[ií]a(?:le)?|di(?:le)?|p[ií]de(?:le)?|delega(?:le)?|enc[aá]rga(?:le)?|solic[ií]ta(?:le)?|p[aá]sa(?:le)?)\s+(?:un mensaje\s+)?a\s+@([\w-]+)\b[,:]?\s+\S/iu.exec(
+        texto.trim(),
+      );
+    const destino = orden?.[1]?.toLowerCase();
+    return destino === "todos" ? undefined : destino;
+  }
+  encargo(p: Chat) {
+    if (
+      p.padre ||
+      !p.opciones?.preparar ||
+      p.ocupado ||
+      p.fallo ||
+      !p.mensajes.at(-1)?.trim() ||
+      this.resueltos.get(p.id) === p.mensajes.length
+    )
+      return;
+    const destino = this.destinoEncargo(p.mensajes.at(-2) || "");
+    if (!destino) return;
+    const proveedor = this.proveedores.find((a) => clave(a) === destino);
+    const opciones = this.destinos(p.id).filter((d) =>
+      proveedor ? d.h.agente === proveedor : d.nombre === destino,
+    );
+    const alta = this.nuevoConNombre(p, destino);
+    return {
+      destino,
+      proveedor: proveedor || alta?.proveedor,
+      alias: alta?.alias,
+      opciones,
+    };
+  }
+  descartarEncargo(p: Chat) {
+    this.resueltos.set(p.id, p.mensajes.length);
+    this.guardar();
+  }
+  async aprobarEncargo(p: Chat, texto: string, id?: string) {
+    const b = this.encargo(p);
+    if (!b || !texto.trim() || this.enrutando().has(p.id)) return;
+    const destino = b.opciones.find((d) => d.h.id === id);
+    if (destino) {
+      this.descartarEncargo(p);
+      await this.directo(destino.h, texto.trim());
+    } else if (!id && b.proveedor && !b.opciones.length) {
+      if (
+        this.delegar(p, "/delegar " + b.proveedor + " " + texto.trim(), b.alias)
+      ) {
+        this.descartarEncargo(p);
+        this.informar(p.id, "Subagente creado · " + b.proveedor);
+      }
+    }
+  }
   propuestasEquipo(p: Chat) {
+    if (p.opciones?.preparar) return [];
     if (p.padre || !this.op(p).coordinar || p.ocupado || p.fallo) return [];
     return (p.mensajes.at(-1) || "")
       .split("\n")

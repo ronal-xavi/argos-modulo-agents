@@ -1,13 +1,42 @@
-# Agents para Argos Core
+# Agents 0.2.0 para Argos Core
 
-Primera versión de consulta y revisión. Requiere Codex CLI o Claude Code ya autenticado en el Mac y accesible en el PATH del Core. Usa las sesiones de las CLI. No solicita claves en el módulo.
+Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 
-En Extensiones, instala el paquete .argos desde archivo y concede lectura del workspace, procesos y red. Abre Agents en un workspace de confianza. Elige el proveedor y una conversación del módulo o crea una nueva. El campo de modelo admite un identificador del proveedor. Vacío usa el predeterminado de la CLI. Enter envía y Mayús + Enter añade una línea.
+## Conversaciones
 
-Tras enviar el primer mensaje, usa Delegar en el orquestador para crear una subtarea. Solo se envía su instrucción. El resultado vuelve al borrador del orquestador cuando lo solicitas. Revísalo antes de enviarlo. Las CLI reciben el directorio del workspace y pueden enviar contenido al proveedor y consumir cuota. Codex se lanza con sandbox read-only y sin configuración de usuario. Claude recibe Read, Grep y Glob como herramientas incorporadas y no carga servidores MCP externos. Estos ajustes no sustituyen el aislamiento del sistema operativo.
+Abre Agents, elige proveedor y crea o reanuda una conversación. El botón + de la barra superior vuelve al historial. Cerrar una pestaña conserva la conversación guardada. Arrastra pestañas para cambiar su orden. En Herramientas → Paneles puedes usar dos o tres conversaciones, en filas o columnas. Monitor muestra el estado de los procesos del sidecar sin compartir sus mensajes.
 
-El historial se guarda en texto plano en ~/.argos-core/datos/argos.agents/ws-<id hexadecimal>/, además del historial propio de cada CLI. Cerrar una pestaña conserva la conversación. El estado de las pestañas se guarda en el almacenamiento local de la vista. No importa conversaciones externas. Los resultados aparecen al terminar cada turno, con límite de diez minutos.
+| Capacidad | Codex | Claude Code | Gemini CLI | OpenCode |
+| --- | --- | --- | --- | --- |
+| Modelos | app-server | Inicialización de la CLI | Predeterminado o ID manual | opencode models |
+| Esfuerzo | Según modelo | Según modelo | Gestionado por la CLI | Gestionado por la CLI |
+| Historial | Agents y CLI | Agents y CLI | Agents | Agents |
+| Adjuntos | Texto e imagen | Texto e imagen | Texto | Texto |
+| Cuotas | Ventanas informadas por la cuenta | Sin datos si no se informan | Sin datos | Sin datos |
 
-## Desarrollo
+El menú Modelo acepta un identificador manual. El predeterminado deja la elección a la CLI. Las cuotas son las que la CLI de Codex devuelve al abrir la sesión, finalizar un turno o actualizar Uso. Un porcentaje ausente no equivale a saldo cero. En Uso puedes cambiar de proveedor copiando solo el borrador a otra conversación.
 
-Ejecuta npm install en la raíz para obtener la CLI del SDK. Después usa npm run preparar, npm run build, python3 prueba.py y npm run validar. La prueba usa ejecutables temporales de ambos proveedores y datos aislados. npm run empaquetar requiere firma local.
+El historial externo se limita a la raíz del workspace. Codex consulta hasta 100 hilos y Claude lee los registros locales JSONL del proyecto. Se copian mensajes visibles al importar. El botón Terminal permite continuar con el identificador de sesión si la CLI lo admite. No trabajes simultáneamente sobre el mismo hilo en terminal y chat. Las intervenciones hechas en terminal no se reflejan en vivo en la copia de Agents.
+
+## Flujo de trabajo
+
+- Enter envía y Mayús + Enter añade una línea. Durante un turno, Enter encola texto. Un error detiene el avance de la cola. Detener cancela la CLI en curso.
+- Adjunta texto UTF-8 hasta 48 KB por archivo. El límite total de la instrucción es 64 KB. Para Codex y Claude, arrastra o pega una captura PNG o JPEG de hasta 2 MB. Revisa el contenido antes de enviarlo.
+- Elige Consultar, Planificar, Revisar o Implementar. Los tres primeros usan la política de consulta de cada CLI. Implementar requiere aprobación por turno. Las capacidades dependen del proveedor. Codex usa workspace-write, Claude permite Write y Edit, Gemini usa auto_edit y OpenCode usa build. Los modos de CLI no son una frontera de seguridad equivalente a un contenedor.
+- En Permisos, elige un directorio dentro del workspace antes del primer turno. Crear worktree genera una rama argos/<id> desde HEAD en un directorio nuevo. No copia archivos modificados sin commit ni integra cambios automáticamente. Cambios muestra el estado de Git y el diff local completo de archivos rastreados frente a HEAD, incluidos cambios previos. Los archivos protegidos se excluyen del diff.
+- Escribe / para abrir los comandos del módulo y ver referencias a los recursos locales. Los comandos propios de Claude dependen de su soporte en ejecución no interactiva. Skills permite crear y editar SKILL.md en .agents/skills o .claude/skills. Los recursos personales solo se referencian. Prompts admite las variables {{workspace}} y {{agente}}.
+- Activar MCP habilita la configuración de la CLI para ese turno y requiere confirmación. Codex muestra los servidores configurados. No se guardan credenciales MCP en Agents.
+
+## Orquestación
+
+La pestaña principal es el orquestador. Tras la primera instrucción usa Delegar, un rol de Equipo o escribe @claude, @codex, @gemini o @opencode seguido de la tarea. Cada subtarea recibe su propia instrucción y parte en modo consulta. No hay memoria compartida automática.
+
+En Equipo, activa propuestas de delegación para pedir al orquestador líneas con el formato /delegar Claude tarea. Puedes ejecutar cada una o aprobar un lote de hasta cuatro. El lote autorizado devuelve las respuestas al orquestador para sintetizarlas. Si existe un borrador o el orquestador está ocupado o fuera de modo consulta, la síntesis queda en la cola. Si alguna subtarea falla no se genera una síntesis parcial automática.
+
+## Datos y límites
+
+El texto se guarda sin cifrado en ~/.argos-core/datos/argos.agents/ws-<id hexadecimal>/, además de los registros que mantenga cada proveedor. La CLI puede enviar contenido del proyecto y consumir cuota. Preferencias, roles, plantillas y pestañas se guardan en la vista por workspace. Los borradores, las colas y la coordinación de lotes están en memoria. Mantén abierto el módulo y el workspace durante el lote. Los turnos tienen un límite de diez minutos. La cancelación no revierte archivos.
+
+## Desarrollo y pruebas
+
+Instala las dependencias con npm install en la raíz y npm run preparar. Ejecuta npm run build y python3 prueba.py. La prueba usa CLI de prueba, un repositorio Git temporal y un HOME aislado. Abre tests/interfaz.html después de compilar para comprobar el flujo Angular con una API local de prueba. npm run validar comprueba el manifiesto y npm run empaquetar requiere una clave de firma local.

@@ -1,0 +1,728 @@
+import { inject, signal, ElementRef } from "@angular/core";
+import { ARGOS, ErrorArgos } from "@argos/ui";
+export type Agent = "Codex" | "Claude" | "Gemini" | "OpenCode";
+export interface Opciones {
+  modo: string;
+  esfuerzo: string;
+  sub: string;
+  mcp: boolean;
+  agente: string;
+  coordinar: boolean;
+}
+export interface Chat {
+  id: string;
+  padre: string | null;
+  agente: Agent;
+  modelo: string;
+  mensajes: string[];
+  ocupado: boolean;
+  pausado?: boolean;
+  fallo: string | null;
+  hilo?: string;
+  opciones?: Opciones;
+  actividad?: string[];
+  uso?: { input_tokens: number; output_tokens: number };
+}
+interface Cuenta {
+  modelos: {
+    id: string;
+    nombre: string;
+    defecto: boolean;
+    esfuerzos: string[];
+  }[];
+  cuotas: { usado: number; minutos: number; reinicio: number }[];
+  cuenta: string;
+  comandos: string[];
+  agentes: string[];
+}
+interface Externa {
+  id: string;
+  titulo: string;
+}
+interface Recurso {
+  tipo: string;
+  nombre: string;
+  origen: string;
+  ruta: string;
+}
+interface Plantilla {
+  titulo: string;
+  texto: string;
+}
+export const defecto = (): Opciones => ({
+  modo: "Consultar",
+  esfuerzo: "",
+  sub: "",
+  mcp: false,
+  agente: "",
+  coordinar: false,
+});
+export abstract class Control {
+  api = inject(ARGOS);
+  proveedores: Agent[] = ["Codex", "Gemini", "OpenCode", "Claude"];
+  iconos: Record<Agent, string> = {
+    Codex: "❯_",
+    Claude: "✳",
+    Gemini: "✦",
+    OpenCode: "◩",
+  };
+  externo(a: Agent) {
+    return a === "Gemini" || a === "OpenCode";
+  }
+  identificar(a: string) {
+    return this.proveedores.find((p) => p.toLowerCase() === a.toLowerCase())!;
+  }
+  cambiarProveedor(s: Chat, a: Agent) {
+    const nuevo = this.crear(a, s.padre);
+    this.op(nuevo).sub = this.op(s).sub;
+    this.notas[nuevo.id] = this.notas[s.id] || "";
+  }
+
+  host = inject(ElementRef<HTMLElement>);
+  ws = signal(this.api.workspace.actual());
+  chats = signal<Chat[]>([]);
+  seleccion = signal("");
+  imagenes = signal<Record<string, string>>({});
+  editor = signal<{
+    nombre: string;
+    contenido: string;
+    anterior?: string;
+    agente: Agent;
+  } | null>(null);
+  roles: {
+    nombre: string;
+    instruccion: string;
+    agente: Agent;
+    modelo: string;
+    esfuerzo: string;
+  }[] = [];
+  guardarRol(s: Chat, nombre: string, instruccion: string) {
+    if (!nombre.trim() || !instruccion.trim()) return;
+    this.roles = [
+      {
+        nombre,
+        instruccion,
+        agente: s.agente,
+        modelo: this.modelo(s),
+        esfuerzo: this.op(s).esfuerzo,
+      },
+      ...this.roles.filter((r) => r.nombre !== nombre),
+    ];
+    this.recordar();
+  }
+  usarRol(s: Chat, i: number) {
+    const r = this.roles[i];
+    const h = this.crear(r.agente, s.id);
+    this.modelos[h.id] = r.modelo;
+    this.op(h).esfuerzo = r.esfuerzo;
+    this.nombres[h.id] = r.nombre;
+    this.notas[h.id] = r.instruccion + "\n";
+    this.recordar();
+  }
+  async editarSkill(agente: Agent, nombre = "") {
+    const e = this.epoca;
+    try {
+      const anterior = nombre
+        ? await this.api.invocar<string>("skill", {
+            workspace: this.ws()?.id,
+            nombre,
+            agente,
+          })
+        : undefined;
+      if (e === this.epoca)
+        this.editor.set({
+          agente,
+          nombre,
+          anterior,
+          contenido:
+            anterior ||
+            "---\nname: mi-skill\ndescription: Describe cuándo usar esta skill\n---\n\n",
+        });
+    } catch (ex) {
+      this.fallo(ex);
+    }
+  }
+  async guardarSkill() {
+    const ed = this.editor(),
+      e = this.epoca;
+    if (!ed) return;
+    const nombre = /^name: ([a-z0-9-]+)$/m.exec(ed.contenido)?.[1];
+    if (!nombre || (ed.nombre && ed.nombre !== nombre)) {
+      this.error.set("Revisa el nombre de la skill");
+      return;
+    }
+    if (
+      !(await this.api.avisos.confirmar(
+        "¿Guardar " +
+          nombre +
+          "/SKILL.md en " +
+          (ed.agente === "Claude" ? ".claude" : ".agents") +
+          " del workspace?",
+      )) ||
+      e !== this.epoca
+    )
+      return;
+    try {
+      await this.api.invocar("skill", {
+        ...ed,
+        nombre,
+        workspace: this.ws()?.id,
+      });
+      this.editor.set(null);
+      await this.leerRecursos();
+    } catch (ex) {
+      this.fallo(ex);
+    }
+  }
+  quitarImagen(s: Chat) {
+    this.imagenes.update((v) => {
+      const x = { ...v };
+      delete x[s.id];
+      return x;
+    });
+  }
+  pegar(s: Chat, ev: ClipboardEvent) {
+    if (ev.clipboardData?.files.length) {
+      ev.preventDefault();
+      void this.adjuntar(s, ev.clipboardData.files);
+    }
+  }
+  notas: Record<string, string> = {};
+  modelos: Record<string, string> = {};
+  opciones: Record<string, Opciones> = {};
+  cola: Record<string, string[]> = {};
+  vivos = signal<Record<string, string[]>>({});
+  datos = signal<Partial<Record<Agent, Cuenta>>>({});
+  estado = signal<Partial<Record<Agent, string>>>({});
+  externas = signal<Externa[]>([]);
+  origen = signal("");
+  recursos = signal<Recurso[]>([]);
+  dif = signal("");
+  servidores = signal<string[]>([]);
+  panel = signal("");
+  menu = signal("");
+  error = signal("");
+  avisos = signal<string[]>([]);
+  segundo = signal("");
+  tercero = signal("");
+  nombres: Record<string, string> = {};
+  prompts: Plantilla[] = [];
+  alertas = true;
+  epoca = 0;
+  modos = ["Consultar", "Planificar", "Implementar", "Revisar"];
+  avances = signal<Record<string, string>>({});
+  monitor = signal<{ workspace: string; agente: Agent; segundos: number }[]>(
+    [],
+  );
+  filas = signal(false);
+  async actualizarMonitor() {
+    const e = this.epoca;
+    try {
+      const a = await this.api.invocar<
+        { workspace: string; agente: Agent; segundos: number }[]
+      >("monitor", {});
+      if (e === this.epoca) this.monitor.set(a);
+    } catch (ex) {
+      this.fallo(ex);
+    }
+  }
+  logos: Record<Agent, string> = {
+    Codex: "ag-codex",
+    Claude: "ag-claude",
+    Gemini: "ag-gemini",
+    OpenCode: "term",
+  };
+  color(s: Chat) {
+    return this.estadoChat(s) === "Espera permiso" || s.fallo || s.pausado
+      ? "state1"
+      : s.ocupado
+        ? "state0"
+        : "state2";
+  }
+  tools: Record<string, string> = {
+    Actividad: "reloj",
+    Cambios: "branch",
+    Cola: "mod_logs",
+    Prompts: "file",
+    Skills: "codigo",
+    MCP: "pipe",
+    Avisos: "bell",
+    Paneles: "split",
+  };
+  herramientas = Object.keys(this.tools);
+  otros = ["Monitor", "Agentes", "Equipo", "Permisos"];
+  aprobados: Record<string, number> = {};
+  solicitudes = signal<
+    { id: string; texto: string; responder: (ok: boolean) => void }[]
+  >([]);
+  solicitar(s: Chat, texto: string) {
+    this.panel.set("Aprobaciones");
+    return new Promise<boolean>((responder) =>
+      this.solicitudes.update((a) => [...a, { id: s.id, texto, responder }]),
+    );
+  }
+  decidir(id: string, ok: boolean) {
+    this.solicitudes()
+      .find((s) => s.id === id)
+      ?.responder(ok);
+    this.solicitudes.update((a) => a.filter((s) => s.id !== id));
+  }
+  nombre(a: Agent) {
+    return a === "Claude" ? "Claude Code" : a === "Gemini" ? "Gemini CLI" : a;
+  }
+  estadoChat(s: Chat) {
+    return this.solicitudes().some((v) => v.id === s.id)
+      ? "Espera permiso"
+      : s.pausado
+        ? "En pausa"
+        : s.ocupado
+          ? "En curso"
+          : s.fallo
+            ? "Interrumpido"
+            : s.mensajes.length
+              ? "Completado"
+              : "Lista";
+  }
+  async pausa(s: Chat) {
+    try {
+      await this.api.invocar("pausar", { id: s.id, pausar: !s.pausado });
+      await this.refrescar();
+    } catch (e) {
+      this.fallo(e);
+    }
+  }
+  acciones(t: string, s: Chat) {
+    if (this.panel() === t) this.panel.set("");
+    else void this.mostrar(t, s);
+  }
+  entregas(hijas: Chat[]) {
+    return hijas.filter((h) => !h.ocupado && !h.fallo && h.mensajes.at(-1))
+      .length;
+  }
+  aprobar(h: Chat) {
+    this.aprobados[h.id] = h.mensajes.length;
+    this.recordar();
+  }
+  utiles = [
+    "Monitor",
+    "Actividad",
+    "Cambios",
+    "Cola",
+    "Prompts",
+    "Skills",
+    "Agentes",
+    "MCP",
+    "Uso",
+    "Avisos",
+    "Paneles",
+    "Equipo",
+    "Permisos",
+  ];
+  etiquetas: Record<string, string> = {
+    low: "Bajo",
+    medium: "Medio",
+    high: "Alto",
+    xhigh: "Extra alto",
+    max: "Máximo",
+    ultra: "Ultra",
+    persistent: "Persistente",
+    minimal: "Mínimo",
+    none: "Sin esfuerzo",
+  };
+  abstract abrir(s: Chat): void;
+  abstract refrescar(fin?: string): Promise<void>;
+  abstract enviar(s: Chat): Promise<void>;
+  abstract crear(a: Agent, padre?: string | null): Chat;
+  fallo(e: unknown) {
+    this.error.set((e as ErrorArgos).mensaje || String(e));
+  }
+  titulo(s: Chat) {
+    return (
+      this.nombres[s.id] || s.mensajes[0]?.slice(0, 65) || "Nueva conversación"
+    );
+  }
+  op(s: Chat) {
+    return (this.opciones[s.id] ??= {
+      ...defecto(),
+      ...s.opciones,
+      mcp: false,
+      modo:
+        s.opciones?.modo === "Implementar"
+          ? "Consultar"
+          : s.opciones?.modo || "Consultar",
+    });
+  }
+  modelo(s: Chat) {
+    return this.modelos[s.id] ?? s.modelo;
+  }
+  motor(s: Chat) {
+    return this.datos()[s.agente]?.modelos.find((m) =>
+      this.modelo(s) ? m.id === this.modelo(s) : m.defecto,
+    );
+  }
+  elegir(s: Chat, id: string) {
+    this.modelos[s.id] = id;
+    this.op(s).esfuerzo = "";
+    this.menu.set("");
+  }
+  alternar(id: string) {
+    this.menu.set(this.menu() === id ? "" : id);
+  }
+  config() {
+    return "argos.agents.opciones." + this.ws()?.id;
+  }
+  recordar() {
+    try {
+      localStorage.setItem(
+        this.config(),
+        JSON.stringify({
+          aprobados: this.aprobados,
+          filas: this.filas(),
+          roles: this.roles,
+          prompts: this.prompts,
+          nombres: this.nombres,
+          alertas: this.alertas,
+          segundo: this.segundo(),
+          tercero: this.tercero(),
+        }),
+      );
+    } catch {
+      this.error.set("No se pudieron guardar las preferencias");
+    }
+  }
+  reset() {
+    for (const sol of this.solicitudes()) this.decidir(sol.id, false);
+    this.epoca++;
+    this.menu.set("");
+    this.panel.set("");
+    this.exteriores();
+    this.avances.set({});
+    this.monitor.set([]);
+    this.vivos.set({});
+    this.datos.set({});
+    this.estado.set({});
+    this.avisos.set([]);
+    this.imagenes.set({});
+    this.editor.set(null);
+    this.cola = {};
+    this.opciones = {};
+    this.recursos.set([]);
+    this.dif.set("");
+    this.servidores.set([]);
+    let cfg;
+    try {
+      cfg = JSON.parse(localStorage.getItem(this.config()) || "{}");
+    } catch {}
+    this.aprobados = cfg?.aprobados || {};
+    this.filas.set(!!cfg?.filas);
+    this.roles = cfg?.roles || [];
+    this.prompts = cfg?.prompts || [];
+    this.nombres = cfg?.nombres || {};
+    this.alertas = cfg?.alertas ?? true;
+    this.segundo.set(cfg?.segundo || "");
+    this.tercero.set(cfg?.tercero || "");
+    if (this.ws()) {
+      void this.consultar("Codex");
+      void this.leerRecursos();
+    }
+  }
+  exteriores() {
+    this.exterasId++;
+    this.externas.set([]);
+    this.origen.set("");
+  }
+  exterasId = 0;
+  async consultar(a: Agent, forzar = false) {
+    const e = this.epoca;
+    if (
+      !this.ws() ||
+      this.estado()[a] === "Consultando…" ||
+      (!forzar && this.datos()[a])
+    )
+      return;
+    this.estado.update((x) => ({ ...x, [a]: "Consultando…" }));
+    try {
+      const r = await this.api.invocar<Cuenta>("proveedor", {
+        agente: a,
+        workspace: this.ws()?.id,
+      });
+      if (e !== this.epoca) return;
+      this.datos.update((x) => ({ ...x, [a]: r }));
+      this.estado.update((x) => ({ ...x, [a]: "" }));
+    } catch {
+      if (e === this.epoca)
+        this.estado.update((x) => ({
+          ...x,
+          [a]: "CLI sin respuesta · reintentar",
+        }));
+    }
+  }
+  async leerRecursos() {
+    const e = this.epoca;
+    try {
+      const r = await this.api.invocar<Recurso[]>("recursos", {});
+      if (e === this.epoca) this.recursos.set(r);
+    } catch (e) {
+      this.fallo(e);
+    }
+  }
+  async historialCli(a: Agent) {
+    const id = ++this.exterasId;
+    this.origen.set("Buscando…");
+    this.externas.set([]);
+    try {
+      const r = await this.api.invocar<Externa[]>("externas", {
+        agente: a,
+        workspace: this.ws()?.id,
+      });
+      if (id !== this.exterasId) return;
+      this.externas.set(
+        r.filter((v) => !this.chats().some((s) => s.hilo === v.id)),
+      );
+      this.origen.set(
+        this.externas().length
+          ? "Conversaciones de la CLI"
+          : "Sin otras conversaciones en esta carpeta",
+      );
+    } catch (e) {
+      if (id === this.exterasId) {
+        this.origen.set("");
+        this.fallo(e);
+      }
+    }
+  }
+  async importar(a: Agent, id: string) {
+    const e = this.epoca;
+    try {
+      await this.api.invocar("importar", {
+        workspace: this.ws()?.id,
+        agente: a,
+        id,
+      });
+      if (e !== this.epoca) return;
+      await this.refrescar();
+      const s = this.chats().find((v) => v.id === id);
+      if (s) this.abrir(s);
+      this.exteriores();
+    } catch (e) {
+      this.fallo(e);
+    }
+  }
+  fecha(seg: number) {
+    return seg
+      ? new Date(seg * 1000).toLocaleString("es", {
+          weekday: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "—";
+  }
+  ventana(m: number) {
+    return m === 10080 ? "Semanal" : m === 300 ? "5 horas" : m + " min";
+  }
+  async mostrar(tipo: string, s: Chat) {
+    this.menu.set("");
+    this.panel.set(tipo);
+    if (tipo === "Monitor") void this.actualizarMonitor();
+    const e = this.epoca;
+    try {
+      if (tipo === "Cambios") {
+        this.dif.set("Consultando Git…");
+        const diff = await this.api.invocar<string>("cambios", {
+          workspace: this.ws()?.id,
+          sub: this.op(s).sub,
+        });
+        if (e === this.epoca && s.id === this.seleccion())
+          this.dif.set(diff || "Sin cambios locales");
+      }
+      if (tipo === "MCP" && s.agente === "Codex") {
+        const r = await this.api.invocar<string[]>("mcp", {});
+        if (e === this.epoca) this.servidores.set(r);
+      }
+      if (tipo === "Uso") void this.consultar(s.agente, true);
+    } catch (ex) {
+      if (e === this.epoca) {
+        this.dif.set("");
+        this.fallo(ex);
+      }
+    }
+  }
+  async aislar(s: Chat) {
+    const e = this.epoca,
+      sub = this.op(s).sub;
+    if (
+      !(await this.api.avisos.confirmar(
+        "¿Crear una rama y un worktree desde HEAD en " +
+          (sub || this.ws()?.nombre) +
+          "? Los cambios sin commit no se copiarán.",
+      )) ||
+      e !== this.epoca
+    )
+      return;
+    try {
+      const ruta = await this.api.invocar<string>("aislar", {
+        workspace: this.ws()?.id,
+        sub,
+        id: s.id,
+      });
+      if (e === this.epoca) this.op(s).sub = ruta;
+    } catch (ex) {
+      this.fallo(ex);
+    }
+  }
+  async terminal(s: Chat) {
+    if (s.ocupado) return;
+    const hilo = s.hilo && /^[a-f0-9-]{36}$/i.test(s.hilo) ? s.hilo : "";
+    const comando =
+      s.agente === "Gemini"
+        ? "gemini --approval-mode plan" + (hilo ? " --resume " + hilo : "")
+        : s.agente === "OpenCode"
+          ? "opencode --agent plan" +
+            (s.hilo && /^ses_[a-zA-Z0-9_-]{2,124}$/.test(s.hilo)
+              ? " --session " + s.hilo
+              : "")
+          : s.agente === "Codex"
+            ? "codex --sandbox read-only" + (hilo ? " resume " + hilo : "")
+            : "claude --permission-mode plan" +
+              (hilo ? " --resume " + hilo : "");
+    try {
+      const opciones = {
+        comando,
+        titulo: s.agente + " · " + this.titulo(s).slice(0, 22),
+        cwd: this.ws()?.ruta + (this.op(s).sub ? "/" + this.op(s).sub : ""),
+      };
+      await this.api.terminal.abrir(opciones);
+    } catch (e) {
+      this.fallo(e);
+    }
+  }
+  escribir(s: Chat, t: string) {
+    this.notas[s.id] = t;
+    this.menu.set(/^\/[^\s]*$/.test(t) ? "Comandos" : "");
+  }
+  insertar(s: Chat, t: string) {
+    this.notas[s.id] = [this.notas[s.id]?.replace(/^\/[^\s]*$/, ""), t]
+      .filter(Boolean)
+      .join("\n");
+    this.menu.set("");
+    this.host.nativeElement.querySelector("textarea")?.focus();
+  }
+  async adjuntar(s: Chat, f: FileList | null) {
+    const e = this.epoca;
+    for (const file of Array.from(f || [])) {
+      if (["image/png", "image/jpeg"].includes(file.type)) {
+        if (file.size > 2000000 || this.imagenes()[s.id]) {
+          this.error.set("Adjunta una sola imagen de hasta 2 MB");
+          continue;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (e === this.epoca)
+            this.imagenes.update((v) => ({
+              ...v,
+              [s.id]: String(reader.result),
+            }));
+        };
+        reader.readAsDataURL(file);
+        continue;
+      }
+      if (
+        file.size > 48000 ||
+        /^(\.env|credentials|id_rsa)|\.(pem|key|p12|pfx)$/i.test(file.name)
+      ) {
+        this.error.set("Usa un archivo de texto sin secretos de hasta 48 KB.");
+        continue;
+      }
+      const texto = await file.text();
+      if (e !== this.epoca) return;
+      if (/[\x00\uFFFD]/.test(texto)) {
+        this.error.set("El adjunto debe ser texto UTF-8");
+        continue;
+      }
+      this.insertar(s, "Archivo " + file.name + "\n" + texto);
+    }
+  }
+  encolar(s: Chat) {
+    if (this.imagenes()[s.id]) {
+      this.error.set("Envía la imagen cuando termine el turno activo");
+      return;
+    }
+    const t = this.notas[s.id]?.trim();
+    if (!t) return;
+    (this.cola[s.id] ??= []).push(t);
+    this.notas[s.id] = "";
+    this.panel.set("Cola");
+  }
+  ejecutarCola(s: Chat) {
+    if (
+      !s.ocupado &&
+      !this.imagenes()[s.id] &&
+      !this.notas[s.id]?.trim() &&
+      this.cola[s.id]?.length
+    ) {
+      this.notas[s.id] = this.cola[s.id].shift()!;
+      void this.enviar(s);
+    }
+  }
+  propuesta(s: Chat) {
+    return !s.padre && this.op(s).coordinar && !s.ocupado
+      ? s.mensajes
+          .at(-1)
+          ?.split("\n")
+          .filter((l) =>
+            /^\/delegar (Claude|Codex|Gemini|OpenCode) .+/i.test(l),
+          ) || []
+      : [];
+  }
+  delegar(s: Chat, linea: string) {
+    const m =
+      /^(?:\/delegar\s+|@)(claude|codex|gemini|opencode)\s+([\s\S]+)/i.exec(
+        linea,
+      );
+    if (!m || s.padre || !s.mensajes.length) return false;
+    const h = this.crear(this.identificar(m[1]), s.id);
+    this.op(h).sub = this.op(s).sub;
+    this.notas[h.id] = "Tarea delegada por el orquestador.\n" + m[2];
+    void this.enviar(h);
+    return true;
+  }
+  avisar(m: string) {
+    this.avisos.update((a) => [m, ...a].slice(0, 100));
+    if (this.alertas) this.api.avisos.info(m);
+  }
+  comando(s: Chat, t: string) {
+    const n = this.utiles.find(
+      (x) => "/" + x.toLowerCase() === t.toLowerCase(),
+    );
+    if (n) {
+      void this.mostrar(n, s);
+      return true;
+    }
+    if (t === "/uso") {
+      void this.mostrar("Uso", s);
+      return true;
+    }
+    if (t === "/terminal") {
+      void this.terminal(s);
+      return true;
+    }
+    return this.delegar(s, t);
+  }
+  comandos(s: Chat) {
+    return [
+      ...this.utiles.map((x) => "/" + x.toLowerCase()),
+      "/terminal",
+      ...(s.padre ? [] : this.proveedores.map((a) => "/delegar " + a + " ")),
+    ].filter((c) =>
+      c.toLowerCase().startsWith(this.notas[s.id]?.toLowerCase() || "/"),
+    );
+  }
+  usar(s: Chat, p: Plantilla) {
+    this.insertar(
+      s,
+      p.texto
+        .replaceAll("{{workspace}}", this.ws()?.nombre || "")
+        .replaceAll("{{agente}}", s.agente),
+    );
+  }
+}

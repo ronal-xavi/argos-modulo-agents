@@ -1,0 +1,173 @@
+<!doctype html><meta charset="utf-8" /><style>
+  body {
+    --panel: #181e26;
+    --win: #10151b;
+    --accent: #79e3c5;
+    --fg: #e4ebf3;
+    --line: #2b3746;
+    --muted: #abc;
+    --f-ui: system-ui;
+    --f-mono: monospace;
+    --sel: #233635;
+    --on-accent: black;
+  }
+  argos-agents {
+    display: block;
+    height: 94vh;
+  }
+</style>
+<body>
+  <script src="../ui/dist/browser/main.js"></script>
+  <script type="module">
+    const wait = () => new Promise((r) => setTimeout(r, 70)),
+      q = (s) => document.querySelector(s);
+    (async () => {
+      await customElements.whenDefined("argos-agents");
+      let eventos = {},
+        chats = [],
+        el = document.createElement("argos-agents");
+      el.argos = {
+        workspace: {
+          actual: () => ({ id: "demo", nombre: "Workspace" }),
+          alCambiar: () => () => {},
+        },
+        comandos: { manejar: () => () => {} },
+        avisos: { confirmar: async () => true, info: () => {} },
+        escuchar: (k, fn) => {
+          eventos[k] = fn;
+          return () => {};
+        },
+        invocar: async (m, t) => {
+          if (m === "listar") return chats;
+          if (m === "proveedor")
+            return {
+              cuenta: "Prueba",
+              modelos: [
+                {
+                  id: "demo",
+                  nombre: "Modelo del proveedor",
+                  defecto: true,
+                  esfuerzos: ["low", "high"],
+                },
+              ],
+              cuotas: [
+                { minutos: 300, usado: 61 },
+                { minutos: 10080, usado: 35 },
+              ],
+              agentes: [],
+            };
+          if (["recursos", "externas", "mcp", "monitor"].includes(m)) return [];
+          if (m === "cambios") return "+Nueva línea";
+          if (
+            m === "enviar" &&
+            !t.padre &&
+            (t.opciones.esfuerzo !== "high" || t.modelo !== "demo")
+          )
+            throw Error("Opciones perdidas");
+          if (m !== "enviar") throw Error(m);
+          const anterior = chats.find((c) => c.id === t.id);
+          const respuesta =
+            t.texto === "Coordina"
+              ? "/delegar Claude Revisar pruebas\n/delegar Codex Revisar errores"
+              : "Respuesta de prueba";
+          if (anterior) {
+            anterior.mensajes.push(t.texto, respuesta);
+          } else {
+            chats.push({ ...t, mensajes: [t.texto, respuesta] });
+          }
+        },
+      };
+      document.body.append(el);
+      await wait();
+      const click = async (s) => {
+        q(s).click();
+        await wait();
+      };
+      async function enviar(text) {
+        let a = q("textarea");
+        a.value = text;
+        a.dispatchEvent(new Event("input"));
+        await wait();
+        await click(".send");
+      }
+      await click(".new");
+      if (!el.textContent.includes("39%") || !el.textContent.includes("65%"))
+        throw Error("Uso");
+      await click(".model");
+      await click(".popup>button:nth-of-type(2)");
+      await click("[aria-label=Esfuerzo]");
+      await click(".popup>button:last-child");
+      await enviar("Analiza el proyecto");
+      await click("summary");
+      await click(".menu button:last-child");
+      await enviar("Revisa el contrato");
+      await click("button.hint");
+      if (!q("textarea").value.includes("Respuesta de prueba"))
+        throw Error("borrador");
+      await click(".plus");
+      await click(".dropdown button");
+      await click(".item");
+      if (!q(".team .claude")) throw Error("equipo");
+      await click(".tools-open");
+      for (const b of document.querySelectorAll(".ax-tabs button")) {
+        b.click();
+        await wait();
+        if (
+          !q(".ag-info .sectiontitle").textContent.includes(
+            b.textContent.trim(),
+          )
+        )
+          throw Error("Panel " + b.textContent);
+      }
+      const button = async (t) => {
+        const b = Array.from(el.querySelectorAll("button")).find((x) =>
+          x.textContent.includes(t),
+        );
+        if (!b) throw Error(t);
+        b.click();
+        await wait();
+      };
+      await click(".ag-bar>button:last-child");
+      await button("Equipo");
+      await button("propuestas de");
+      await click(".ag-info .sectiontitle button");
+      await enviar("Coordina");
+      await button("Ejecutar y sintetizar");
+      await wait();
+      if (chats.length !== 4) throw Error("No se inició el lote");
+      for (const tarea of chats.slice(2))
+        eventos.fin({ workspace: "demo", id: tarea.id, guardado: true });
+      await wait();
+      await wait();
+      const resumen = chats[0].mensajes.at(-2);
+      if (
+        !resumen.includes("Sintetiza") ||
+        !resumen.includes("Revisar pruebas") ||
+        !resumen.includes("Revisar errores")
+      )
+        throw Error("Síntesis incompleta");
+      await click(".model");
+      await click(".popup .sectiontitle button");
+      await button("Consultar");
+      await button("Implementar");
+      const total = chats[0].mensajes.length;
+      await enviar("Escritura controlada");
+      if (!q(".ag-wait") || chats[0].mensajes.length !== total)
+        throw Error("Aprobación");
+      await button("Denegar");
+      if (chats[0].mensajes.length !== total) throw Error("Denegación");
+      await click(".send");
+      await button("Permitir una vez");
+      if (chats[0].mensajes.length !== total + 2) throw Error("Autorización");
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        "<strong>QA " + "OK</strong>",
+      );
+    })().catch((e) =>
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        "<strong>FAIL " + e + "</strong>",
+      ),
+    );
+  </script>
+</body>

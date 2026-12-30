@@ -1,0 +1,365 @@
+//! Descubrimiento mediante las CLI locales. No devolvemos credenciales ni la configuración MCP.
+use super::*;
+use std::io::{BufRead, BufReader};
+use std::sync::mpsc::{self, Receiver};
+
+struct Canal {
+    proceso: std::process::Child,
+    mensajes: Receiver<Value>,
+}
+impl Drop for Canal {
+    fn drop(&mut self) {
+        let _ = self.proceso.kill();
+        let _ = self.proceso.wait();
+    }
+}
+impl Canal {
+    fn nuevo(agente: Agente, ruta: &Path) -> Result<Self, Error> {
+        let mut cmd = match agente {
+            Agente::Gemini | Agente::OpenCode => return Err(error("Sin canal de consulta")),
+            Agente::Codex => {
+                let mut cmd = Command::new("codex");
+                cmd.arg("app-server");
+                cmd
+            }
+            Agente::Claude => {
+                let mut cmd = Command::new("claude");
+                cmd.args([
+                    "-p",
+                    "--input-format",
+                    "stream-json",
+                    "--output-format",
+                    "stream-json",
+                    "--verbose",
+                    "--strict-mcp-config",
+                    "--tools",
+                    "",
+                ]);
+                cmd
+            }
+        };
+        let mut proceso = cmd
+            .current_dir(ruta)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| error("CLI no instalada o fuera del PATH de Argos"))?;
+        let salida = proceso.stdout.take().unwrap();
+        let (tx, mensajes) = mpsc::sync_channel(32);
+        thread::spawn(move || {
+            for l in BufReader::new(salida).lines().map_while(Result::ok) {
+                if let Ok(v) = serde_json::from_str(&l)
+                    && tx.send(v).is_err()
+                {
+                    break;
+                }
+            }
+        });
+        let mut canal = Self { proceso, mensajes };
+        if agente == Agente::Codex {
+            canal.rpc(1,"initialize",json!({"clientInfo":{"name":"argos_agents","title":"Argos Agents","version":env!("CARGO_PKG_VERSION")}}))?;
+            canal.enviar(json!({"method":"initialized"}))?;
+        }
+        Ok(canal)
+    }
+    fn enviar(&mut self, v: Value) -> Result<(), Error> {
+        writeln!(self.proceso.stdin.as_mut().unwrap(), "{v}").map_err(error)
+    }
+    fn rpc(&mut self, id: u32, metodo: &str, params: Value) -> Result<Value, Error> {
+        self.enviar(if id == 0 {
+            json!({"type":"control_request","request_id":"1","request":{"subtype":"initialize"}})
+        } else {
+            json!({"id":id,"method":metodo,"params":params})
+        })?;
+        let fin = Instant::now() + Duration::from_secs(8);
+        loop {
+            let v = self
+                .mensajes
+                .recv_timeout(fin.saturating_duration_since(Instant::now()))
+                .map_err(|_| error("La CLI no respondió a tiempo. Comprueba tu sesión."))?;
+            if id == 0 && v["type"] == "control_response" {
+                return Ok(v["response"]["response"].clone());
+            }
+            if v["id"] == id {
+                if v.get("error").is_some() {
+                    return Err(error(format!("La CLI rechazó {metodo}")));
+                }
+                return Ok(v["result"].clone());
+            }
+        }
+    }
+}
+#[derive(Deserialize)]
+pub struct Consulta {
+    agente: Agente,
+    id: Option<String>,
+    workspace: String,
+}
+fn ruta(c: &Contexto, p: &Consulta) -> Result<PathBuf, Error> {
+    for permiso in ["workspace.read", "process.spawn", "network"] {
+        c.exigir(permiso)?
+    }
+    let ws = c.exigir_workspace()?;
+    if ws.id != p.workspace {
+        return Err(error("Cambió el workspace"));
+    }
+    Ok(ws.ruta.clone())
+}
+fn items(v: &Value) -> &[Value] {
+    v.as_array().map(Vec::as_slice).unwrap_or_default()
+}
+pub fn datos(c: &Contexto, p: Consulta) -> Result<Value, Error> {
+    let dir = ruta(c, &p)?;
+    if matches!(p.agente, Agente::Gemini | Agente::OpenCode) {
+        let mut modelos = vec![];
+        if p.agente == Agente::OpenCode {
+            let lista = Command::new("opencode")
+                .args(["models", "--pure"])
+                .current_dir(&dir)
+                .stdin(Stdio::null())
+                .output()
+                .map_err(error)?;
+            if lista.status.success() {
+                for id in String::from_utf8_lossy(&lista.stdout)
+                    .lines()
+                    .filter(|s| s.contains('/') && !s.contains(' '))
+                    .take(250)
+                {
+                    modelos.push(json!({"id":id,"nombre":id,"esfuerzos":[]}))
+                }
+            }
+        }
+        return Ok(
+            json!({"modelos":modelos,"cuotas":[],"comandos":[],"agentes":[],"cuenta":"CLI local"}),
+        );
+    }
+    let mut canal = Canal::nuevo(p.agente, &dir)?;
+    let mut modelos = vec![];
+    let mut comandos = vec![];
+    let mut agentes = vec![];
+    let mut cuotas = vec![];
+    let cuenta;
+    match p.agente {
+        Agente::Gemini | Agente::OpenCode => {
+            return Err(error("El proveedor solo admite el historial de Agents"));
+        }
+        Agente::Codex => {
+            let lista = canal.rpc(2, "model/list", json!({}))?;
+            for m in items(&lista["data"]) {
+                if m["hidden"] == true {
+                    continue;
+                }
+                let esfuerzos: Vec<_> = items(&m["supportedReasoningEfforts"])
+                    .iter()
+                    .filter_map(|v| v["reasoningEffort"].as_str())
+                    .collect();
+                modelos.push(json!({"id":m["id"],"nombre":m["displayName"],"defecto":m["isDefault"],"esfuerzos":esfuerzos}))
+            }
+            let perfil = canal.rpc(3, "account/read", json!({})).unwrap_or_default();
+            cuenta = perfil["account"]["planType"]
+                .as_str()
+                .or(perfil["account"]["type"].as_str())
+                .unwrap_or("Sin identificar")
+                .to_string();
+            let limites = canal
+                .rpc(4, "account/rateLimits/read", json!({}))
+                .unwrap_or_default();
+            for k in ["primary", "secondary"] {
+                let v = &limites["rateLimits"][k];
+                if let (Some(usado), Some(minutos)) =
+                    (v["usedPercent"].as_f64(), v["windowDurationMins"].as_u64())
+                {
+                    cuotas.push(json!({"usado":usado,"minutos":minutos,"reinicio":v["resetsAt"]}))
+                }
+            }
+        }
+        Agente::Claude => {
+            let info = canal.rpc(0, "", Value::Null)?;
+            cuenta = info["account"]["subscriptionType"]
+                .as_str()
+                .or(info["account"]["apiProvider"].as_str())
+                .unwrap_or("Sin identificar")
+                .to_string();
+            for m in items(&info["models"]) {
+                modelos.push(json!({"id":m["value"],"nombre":m["displayName"],"defecto":m["value"]=="default","esfuerzos":items(&m["supportedEffortLevels"])}))
+            }
+            for cmd in items(&info["commands"]) {
+                if let Some(n) = cmd["name"].as_str() {
+                    comandos.push(n.to_owned())
+                }
+            }
+            for a in items(&info["agents"]) {
+                if let Some(n) = a["name"].as_str() {
+                    agentes.push(n.to_owned())
+                }
+            }
+        }
+    }
+    if modelos.is_empty() {
+        return Err(error(
+            "El proveedor no informó modelos. Puedes escribir un identificador.",
+        ));
+    }
+    Ok(
+        json!({"modelos":modelos,"cuotas":cuotas,"comandos":comandos,"agentes":agentes,"cuenta":cuenta}),
+    )
+}
+fn texto(v: &Value) -> String {
+    if let Some(s) = v.as_str() {
+        return s.to_owned();
+    }
+    items(v)
+        .iter()
+        .filter(|x| x["type"] == "text")
+        .filter_map(|x| x["text"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+fn mensajes(pares: Vec<(bool, String)>) -> Vec<String> {
+    let mut salida: Vec<String> = vec![];
+    for (usuario, m) in pares {
+        if m.trim().is_empty() || (!usuario && salida.is_empty()) {
+            continue;
+        }
+        if usuario == salida.len().is_multiple_of(2) {
+            salida.push(m)
+        } else if let Some(ultimo) = salida.last_mut() {
+            ultimo.push('\n');
+            ultimo.push_str(&m)
+        }
+    }
+    salida
+}
+pub fn externas(c: &Contexto, p: Consulta) -> Result<Value, Error> {
+    let dir = ruta(c, &p)?;
+    if let Some(id) = &p.id {
+        archivo(&dir, id)?;
+    }
+    let mut lista = vec![];
+    match p.agente {
+        Agente::Gemini | Agente::OpenCode => {
+            return Err(error("El proveedor solo admite el historial de Agents"));
+        }
+        Agente::Codex => {
+            let mut canal = Canal::nuevo(p.agente, &dir)?;
+            if let Some(id) = &p.id {
+                let r = canal.rpc(2, "thread/read", json!({"threadId":id,"includeTurns":true}))?;
+                if r["thread"]["cwd"].as_str() != dir.to_str() {
+                    return Err(error("La conversación pertenece a otro workspace"));
+                }
+                let mut pares = vec![];
+                for turno in items(&r["thread"]["turns"]) {
+                    for item in items(&turno["items"]) {
+                        match item["type"].as_str() {
+                            Some("userMessage") => pares.push((true, texto(&item["content"]))),
+                            Some("agentMessage") => pares.push((false, texto(&item["text"]))),
+                            _ => {}
+                        }
+                    }
+                }
+                return Ok(json!(mensajes(pares)));
+            }
+            let r = canal.rpc(2, "thread/list", json!({"cwd":dir,"limit":100}))?;
+            for h in items(&r["data"]) {
+                if h["cwd"].as_str() == dir.to_str() {
+                    lista.push(json!({"id":h["id"],"titulo":h["name"].as_str().or(h["preview"].as_str()).unwrap_or("Codex").chars().take(120).collect::<String>(),"fecha":h["updatedAt"]}))
+                }
+            }
+        }
+        Agente::Claude => {
+            let clave = dir
+                .to_string_lossy()
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+                .collect::<String>();
+            let base = PathBuf::from(std::env::var_os("HOME").ok_or_else(|| error("Sin HOME"))?)
+                .join(".claude/projects")
+                .join(clave);
+            if let Ok(entries) = fs::read_dir(base) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if !entry.file_type().is_ok_and(|f| f.is_file())
+                        || path.extension().is_none_or(|x| x != "jsonl")
+                    {
+                        continue;
+                    }
+                    let Some(id) = path.file_stem().and_then(|x| x.to_str()) else {
+                        continue;
+                    };
+                    if archivo(&dir, id).is_err() || p.id.as_ref().is_some_and(|x| x != id) {
+                        continue;
+                    }
+                    let mut pares = vec![];
+                    let Ok(f) = fs::File::open(&path) else {
+                        continue;
+                    };
+                    for l in BufReader::new(f.take(32_000_000))
+                        .lines()
+                        .map_while(Result::ok)
+                    {
+                        let Ok(v) = serde_json::from_str::<Value>(&l) else {
+                            continue;
+                        };
+                        if v["cwd"].as_str() != dir.to_str()
+                            || v["isSidechain"] == true
+                            || v["isMeta"] == true
+                            || v["sessionId"] != id
+                        {
+                            continue;
+                        }
+                        if v["type"] == "user" || v["type"] == "assistant" {
+                            let t = texto(&v["message"]["content"]);
+                            if t.is_empty() {
+                                continue;
+                            }
+                            if p.id.is_none() && v["type"] == "user" {
+                                lista.push(json!({"id":id,"titulo":t.chars().take(120).collect::<String>(),"fecha":entry.metadata().ok().and_then(|m|m.modified().ok()).and_then(|m|m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d|d.as_secs())}));
+                                break;
+                            }
+                            pares.push((v["type"] == "user", t))
+                        }
+                    }
+                    if p.id.is_some() {
+                        return Ok(json!(mensajes(pares)));
+                    }
+                }
+            }
+        }
+    }
+    if p.id.is_some() {
+        return Err(error("Conversación no disponible"));
+    }
+    lista.sort_by_key(|v| std::cmp::Reverse(v["fecha"].as_u64()));
+    Ok(json!(lista))
+}
+pub fn importar(c: &Contexto, p: Consulta) -> Result<String, Error> {
+    let id = p.id.clone().ok_or_else(|| error("Falta el hilo"))?;
+    let agente = p.agente;
+    let path = archivo(&carpeta(c)?, &id)?;
+    let mensajes: Vec<String> = serde_json::from_value(externas(c, p)?).map_err(error)?;
+    if mensajes.is_empty() {
+        return Err(error("No se encontraron mensajes visibles"));
+    }
+    let _lock = ACTIVOS.lock().unwrap();
+    if !path.exists() {
+        guardar(
+            &path,
+            &Chat {
+                id: id.clone(),
+                agente,
+                padre: None,
+                modelo: String::new(),
+                hilo: Some(id.clone()),
+                mensajes,
+                ocupado: false,
+                pausado: false,
+                fallo: None,
+                opciones: Opciones::default(),
+                uso: Value::Null,
+                actividad: vec![],
+            },
+        )?
+    }
+    Ok(id)
+}

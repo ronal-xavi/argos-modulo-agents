@@ -1,6 +1,9 @@
+mod herramientas;
+mod proveedores;
 use argos_sidecar::{Contexto, Error, Modulo};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::io::{BufRead, BufReader};
 use std::{
     collections::HashMap,
     fs,
@@ -16,7 +19,19 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
-type Trabajos = HashMap<PathBuf, Arc<AtomicBool>>;
+#[derive(Deserialize)]
+struct Pausa {
+    id: String,
+    pausar: bool,
+}
+struct Trabajo {
+    pausa: Arc<AtomicBool>,
+    cancelar: Arc<AtomicBool>,
+    workspace: String,
+    agente: Agente,
+    inicio: Instant,
+}
+type Trabajos = HashMap<PathBuf, Trabajo>;
 static ACTIVOS: LazyLock<Mutex<Trabajos>> = LazyLock::new(Default::default);
 fn error(m: impl ToString) -> Error {
     Error::new("agents", m.to_string())
@@ -25,6 +40,18 @@ fn error(m: impl ToString) -> Error {
 enum Agente {
     Codex,
     Claude,
+    Gemini,
+    OpenCode,
+}
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default)]
+struct Opciones {
+    esfuerzo: String,
+    modo: String,
+    sub: String,
+    mcp: bool,
+    agente: String,
+    coordinar: bool,
 }
 #[derive(Deserialize, Serialize)]
 struct Chat {
@@ -37,6 +64,14 @@ struct Chat {
     fallo: Option<String>,
     #[serde(default)]
     ocupado: bool,
+    #[serde(default)]
+    pausado: bool,
+    #[serde(default)]
+    opciones: Opciones,
+    #[serde(default)]
+    uso: Value,
+    #[serde(default)]
+    actividad: Vec<String>,
 }
 #[derive(Deserialize)]
 struct Turno {
@@ -45,6 +80,12 @@ struct Turno {
     agente: Agente,
     modelo: String,
     texto: String,
+    #[serde(default)]
+    opciones: Opciones,
+    #[serde(default)]
+    autorizado: bool,
+    #[serde(default)]
+    imagen: Option<String>,
     workspace: String,
 }
 #[derive(Deserialize)]
@@ -52,7 +93,15 @@ struct Id {
     id: String,
 }
 fn archivo(dir: &Path, id: &str) -> Result<PathBuf, Error> {
-    if id.len() != 36 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+    if id.len() != 36
+        || !id.bytes().enumerate().all(|(i, b)| {
+            if [8, 13, 18, 23].contains(&i) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        })
+    {
         return Err(error("Identificador inválido"));
     }
     Ok(dir.join(format!("{id}.json")))
@@ -83,10 +132,13 @@ fn listar(c: &Contexto, _: Value) -> Result<Vec<Chat>, Error> {
     let dir = carpeta(c)?;
     let trabajos = ACTIVOS.lock().unwrap();
     let mut lista = vec![];
-    for entry in fs::read_dir(dir).map_err(error)? {
+    for entry in fs::read_dir(&dir).map_err(error)? {
         let p = entry.map_err(error)?.path();
         if p.extension().is_some_and(|x| x == "json") {
             let mut s = leer(&p)?;
+            s.pausado = trabajos
+                .get(&p)
+                .is_some_and(|t| t.pausa.load(Ordering::Relaxed));
             if s.ocupado && !trabajos.contains_key(&p) {
                 s.ocupado = false;
                 s.fallo = Some("La ejecución se interrumpió.".into())
@@ -94,12 +146,54 @@ fn listar(c: &Contexto, _: Value) -> Result<Vec<Chat>, Error> {
             lista.push(s)
         }
     }
+    lista.sort_by_cached_key(|s| {
+        std::cmp::Reverse(
+            archivo(&dir, &s.id)
+                .ok()
+                .and_then(|p| p.metadata().ok()?.modified().ok()),
+        )
+    });
     Ok(lista)
+}
+fn hilo_valido(a: Agente, id: &str) -> bool {
+    if a == Agente::OpenCode {
+        id.starts_with("ses_")
+            && id.len() <= 128
+            && id.len() > 5
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    } else {
+        archivo(Path::new("."), id).is_ok()
+    }
 }
 fn respuesta(agente: Agente, datos: &str) -> Result<(String, String), String> {
     let mut hilo = String::new();
     let mut texto = vec![];
     match agente {
+        Agente::Gemini => {
+            let v: Value = serde_json::from_str(datos.trim())
+                .map_err(|_| "Respuesta inválida de Gemini CLI")?;
+            hilo = v["session_id"].as_str().unwrap_or_default().into();
+            if let Some(t) = v["response"].as_str() {
+                texto.push(t.to_owned())
+            }
+        }
+        Agente::OpenCode => {
+            for linea in datos.lines() {
+                let Ok(v) = serde_json::from_str::<Value>(linea) else {
+                    continue;
+                };
+                if v["type"] == "text" {
+                    if let Some(h) = v["sessionID"].as_str() {
+                        hilo = h.to_string()
+                    }
+                    if let Some(t) = v["part"]["text"].as_str() {
+                        texto.push(t.to_string())
+                    }
+                }
+            }
+        }
         Agente::Codex => {
             for linea in datos.lines() {
                 let Ok(v) = serde_json::from_str::<Value>(linea) else {
@@ -108,10 +202,11 @@ fn respuesta(agente: Agente, datos: &str) -> Result<(String, String), String> {
                 if v["type"] == "thread.started" {
                     hilo = v["thread_id"].as_str().unwrap_or_default().into()
                 }
-                if v["type"] == "item.completed" && v["item"]["type"] == "agent_message" {
-                    if let Some(t) = v["item"]["text"].as_str() {
-                        texto.push(t.to_string())
-                    }
+                if v["type"] == "item.completed"
+                    && v["item"]["type"] == "agent_message"
+                    && let Some(t) = v["item"]["text"].as_str()
+                {
+                    texto.push(t.to_string())
                 }
                 if v["type"] == "turn.failed" {
                     return Err("Codex no completó el turno. Comprueba tu sesión y cuota.".into());
@@ -119,8 +214,13 @@ fn respuesta(agente: Agente, datos: &str) -> Result<(String, String), String> {
             }
         }
         Agente::Claude => {
-            let v: Value =
-                serde_json::from_str(datos).map_err(|_| "Respuesta inválida de Claude")?;
+            let v: Value = datos
+                .lines()
+                .rev()
+                .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+                .find(|v| v.get("result").is_some())
+                .ok_or(())
+                .map_err(|_| "Respuesta inválida de Claude")?;
             if v["is_error"] == true {
                 return Err("Claude rechazó la solicitud. Comprueba tu sesión y cuota.".into());
             }
@@ -131,13 +231,72 @@ fn respuesta(agente: Agente, datos: &str) -> Result<(String, String), String> {
         }
     }
     let texto = texto.join("\n\n");
-    if texto.trim().is_empty() || archivo(Path::new("."), &hilo).is_err() {
+    if texto.trim().is_empty() || !hilo_valido(agente, &hilo) {
         return Err("Respuesta incompleta del proveedor.".into());
     }
     Ok((hilo, texto))
 }
-fn ejecutar(s: &Chat, ruta: &Path, cancelar: &AtomicBool) -> Result<(String, String), String> {
+struct Imagen {
+    mime: String,
+    datos: String,
+    bytes: Vec<u8>,
+}
+fn imagen(data: String) -> Result<Imagen, Error> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    if data.len() > 3_000_000 {
+        return Err(error("Imagen demasiado grande"));
+    }
+    let (tipo, datos) = data
+        .split_once(',')
+        .ok_or_else(|| error("Faltan datos de imagen"))?;
+    let bytes = STANDARD.decode(datos).map_err(error)?;
+    let mime = match tipo {
+        "data:image/png;base64" if bytes.starts_with(b"\x89PNG\r\n\x1a\n") => "image/png",
+        "data:image/jpeg;base64" if bytes.starts_with(&[255, 216, 255]) => "image/jpeg",
+        _ => return Err(error("Adjunta una captura PNG o JPEG")),
+    };
+    Ok(Imagen {
+        mime: mime.into(),
+        datos: datos.into(),
+        bytes,
+    })
+}
+fn ejecutar(
+    imagen: Option<Imagen>,
+    s: &mut Chat,
+    ruta: &Path,
+    cancelar: &AtomicBool,
+    pausa: &AtomicBool,
+    emisor: argos_sidecar::Emisor,
+    workspace: String,
+) -> Result<(String, String), String> {
+    let op = &s.opciones;
+    let editar = op.modo == "Implementar";
     let mut cmd = match s.agente {
+        Agente::Gemini => {
+            let mut cmd = Command::new("gemini");
+            cmd.args([
+                "--output-format",
+                "json",
+                "--approval-mode",
+                if editar { "auto_edit" } else { "plan" },
+                "--prompt",
+                "Responde a la instrucción anterior.",
+            ]);
+            cmd
+        }
+        Agente::OpenCode => {
+            let mut cmd = Command::new("opencode");
+            cmd.args([
+                "run",
+                "--pure",
+                "--format",
+                "json",
+                "--agent",
+                if editar { "build" } else { "plan" },
+            ]);
+            cmd
+        }
         Agente::Codex => {
             let mut cmd = Command::new("codex");
             cmd.args([
@@ -145,9 +304,18 @@ fn ejecutar(s: &Chat, ruta: &Path, cancelar: &AtomicBool) -> Result<(String, Str
                 "--json",
                 "--skip-git-repo-check",
                 "--sandbox",
-                "read-only",
-                "--ignore-user-config",
+                if editar {
+                    "workspace-write"
+                } else {
+                    "read-only"
+                },
             ]);
+            if !op.mcp {
+                cmd.arg("--ignore-user-config");
+            }
+            if !op.esfuerzo.is_empty() {
+                cmd.args(["-c", &format!("model_reasoning_effort={}", op.esfuerzo)]);
+            }
             cmd
         }
         Agente::Claude => {
@@ -155,27 +323,66 @@ fn ejecutar(s: &Chat, ruta: &Path, cancelar: &AtomicBool) -> Result<(String, Str
             cmd.args([
                 "-p",
                 "--output-format",
-                "json",
+                "stream-json",
+                "--verbose",
                 "--permission-mode",
                 "dontAsk",
                 "--tools",
-                "Read,Grep,Glob",
+                if editar {
+                    "Read,Grep,Glob,Write,Edit"
+                } else {
+                    "Read,Grep,Glob"
+                },
                 "--allowedTools",
-                "Read,Grep,Glob",
-                "--strict-mcp-config",
-                "--disable-slash-commands",
+                if editar {
+                    "Read,Grep,Glob,Write,Edit"
+                } else {
+                    "Read,Grep,Glob"
+                },
             ]);
+            if !op.mcp {
+                cmd.arg("--strict-mcp-config");
+            }
+            if !op.agente.is_empty() {
+                cmd.args(["--agent", &op.agente]);
+            }
+            if !op.esfuerzo.is_empty() {
+                cmd.args(["--effort", &op.esfuerzo]);
+            }
             cmd
         }
     };
+    let mut adjunto = None;
+    if let Some(img) = &imagen {
+        if s.agente == Agente::Codex {
+            let mut file = tempfile::Builder::new()
+                .suffix(if img.mime == "image/png" {
+                    ".png"
+                } else {
+                    ".jpg"
+                })
+                .tempfile()
+                .map_err(|e| e.to_string())?;
+            file.write_all(&img.bytes).map_err(|e| e.to_string())?;
+            cmd.arg("--image").arg(file.path());
+            adjunto = Some(file);
+        } else {
+            cmd.args(["--input-format", "stream-json"]);
+        }
+    }
+    let _mantener = adjunto;
     if !s.modelo.is_empty() {
         cmd.args(["--model", &s.modelo]);
     }
     if let Some(h) = &s.hilo {
-        archivo(ruta, h).map_err(|_| "Sesión inválida")?;
+        if !hilo_valido(s.agente, h) {
+            return Err("Sesión inválida".into());
+        }
         cmd.args([
             if s.agente == Agente::Codex {
                 "resume"
+            } else if s.agente == Agente::OpenCode {
+                "--session"
             } else {
                 "--resume"
             },
@@ -185,6 +392,8 @@ fn ejecutar(s: &Chat, ruta: &Path, cancelar: &AtomicBool) -> Result<(String, Str
     if s.agente == Agente::Codex {
         cmd.arg("-");
     }
+    use std::os::unix::process::CommandExt;
+    cmd.process_group(0);
     let mut hijo = cmd
         .current_dir(ruta)
         .stdin(Stdio::piped())
@@ -192,23 +401,140 @@ fn ejecutar(s: &Chat, ruta: &Path, cancelar: &AtomicBool) -> Result<(String, Str
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| "No se pudo iniciar la CLI. Comprueba la instalación y el PATH de Argos.")?;
-    let mut salida = hijo.stdout.take().unwrap();
+    let salida = hijo.stdout.take().unwrap();
+    let id = s.id.clone();
+    let agente = s.agente;
     let lector = thread::spawn(move || {
         let mut datos = String::new();
-        salida
-            .by_ref()
-            .take(8_000_000)
-            .read_to_string(&mut datos)
-            .map(|_| datos)
+        let mut actividad = Vec::new();
+        let mut uso = Value::Null;
+        for linea in BufReader::new(salida.take(16_000_000))
+            .lines()
+            .map_while(Result::ok)
+        {
+            if agente == Agente::Gemini {
+                datos.push_str(&linea);
+                datos.push('\n');
+                continue;
+            }
+            let Ok(v) = serde_json::from_str::<Value>(&linea) else {
+                continue;
+            };
+            if !v["usage"].is_null() {
+                uso = v["usage"].clone()
+            }
+            let item = &v["item"];
+            let mut paso = None;
+            match v["type"].as_str() {
+                Some("item.started" | "item.completed") => {
+                    let estado = if v["type"] == "item.started" {
+                        "En curso"
+                    } else {
+                        "Finalizado"
+                    };
+                    paso = match item["type"].as_str() {
+                        Some("command_execution") => Some(format!(
+                            "{estado} · {}",
+                            item["command"].as_str().unwrap_or("Terminal")
+                        )),
+                        Some("file_change") => Some(format!("{estado} · {}", item["changes"])),
+                        Some("mcp_tool_call") => Some(format!("MCP · {}", item["tool"])),
+                        Some("agent_message") => Some("Respuesta recibida".to_owned()),
+                        _ => None,
+                    };
+                }
+                Some("assistant") => {
+                    if let Some(n) = v["message"]["content"][0]["name"].as_str() {
+                        paso = Some(format!("Herramienta · {n}"))
+                    }
+                }
+                _ => {}
+            }
+            if v["type"] == "item.completed"
+                && item["type"] == "agent_message"
+                && let Some(texto) = item["text"].as_str()
+            {
+                emisor.emitir("avance",json!({"id":id,"workspace":workspace,"texto":texto.chars().take(8000).collect::<String>()}));
+            }
+            if v["type"] == "assistant"
+                && let Some(texto) = v["message"]["content"][0]["text"].as_str()
+            {
+                emisor.emitir("avance",json!({"id":id,"workspace":workspace,"texto":texto.chars().take(8000).collect::<String>()}));
+            }
+            if let Some(p) = paso {
+                let p = p.chars().take(320).collect::<String>();
+                if actividad.len() < 150 {
+                    emisor.emitir("actividad", json!({"id":id,"workspace":workspace,"paso":p}));
+                    actividad.push(p);
+                }
+            }
+            if v["type"] == "text"
+                || v["type"] == "thread.started"
+                || v["type"] == "turn.failed"
+                || v["type"] == "item.completed" && item["type"] == "agent_message"
+                || v.get("result").is_some()
+            {
+                datos.push_str(&linea);
+                datos.push('\n');
+            }
+        }
+        (datos, actividad, uso)
     });
     let mut entrada = hijo.stdin.take().unwrap();
-    let prompt = s.mensajes.last().unwrap().clone();
+    let mut prompt = s.mensajes.last().unwrap().clone();
+    if op.modo == "Planificar" {
+        prompt =
+            format!("Prepara un plan con pasos y dependencias, sin modificar archivos.\n{prompt}")
+    }
+    if op.modo == "Revisar" {
+        prompt = format!("Revisa riesgos, errores y pruebas. Cita archivos y líneas.\n{prompt}")
+    }
+    if op.coordinar && s.padre.is_none() {
+        prompt = format!(
+            "Como orquestador puedes proponer subtareas independientes. Escribe una línea por propuesta con la forma /delegar Codex tarea o /delegar Claude tarea. También puedes usar Gemini u OpenCode. No ejecutes la delegación por tu cuenta.\n{prompt}"
+        )
+    }
+    if let Some(img) = imagen
+        && s.agente == Agente::Claude
+    {
+        prompt=json!({"type":"user","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":img.mime,"data":img.datos}},{"type":"text","text":prompt}]}}).to_string()+"\n";
+    }
     thread::spawn(move || {
         let _ = entrada.write_all(prompt.as_bytes());
     });
-    let inicio = Instant::now();
+    let mut inicio = Instant::now();
+    let mut suspendido = None;
+    // Grupo exclusivo del turno, incluidos los procesos que lance la CLI.
+    let grupo = -(hijo.id() as i32);
     loop {
-        if cancelar.load(Ordering::Relaxed) || inicio.elapsed() > Duration::from_secs(600) {
+        let detenido = pausa.load(Ordering::Relaxed);
+        if detenido != suspendido.is_some() {
+            // SAFETY: grupo es el PGID del hijo propio aún sin recolectar.
+            if unsafe {
+                libc::kill(
+                    grupo,
+                    if detenido {
+                        libc::SIGSTOP
+                    } else {
+                        libc::SIGCONT
+                    },
+                )
+            } == 0
+            {
+                if detenido {
+                    suspendido = Some(Instant::now())
+                } else if let Some(desde) = suspendido.take() {
+                    inicio += desde.elapsed()
+                }
+            }
+        }
+        if cancelar.load(Ordering::Relaxed)
+            || (suspendido.is_none() && inicio.elapsed() > Duration::from_secs(600))
+        {
+            // SAFETY: solo se cancela el grupo creado para este turno.
+            unsafe {
+                libc::kill(grupo, libc::SIGKILL);
+            }
             let _ = hijo.kill();
             let _ = hijo.wait();
             return Err(if cancelar.load(Ordering::Relaxed) {
@@ -224,13 +550,10 @@ fn ejecutar(s: &Chat, ruta: &Path, cancelar: &AtomicBool) -> Result<(String, Str
                     "La CLI terminó con {fin}. Verifica la autenticación, el modelo y la cuota en la terminal."
                 ));
             }
-            return respuesta(
-                s.agente,
-                &lector
-                    .join()
-                    .map_err(|_| "Error al leer")?
-                    .map_err(|e| e.to_string())?,
-            );
+            let (datos, actividad, uso) = lector.join().map_err(|_| "Error al leer la CLI")?;
+            s.actividad = actividad;
+            s.uso = uso;
+            return respuesta(s.agente, &datos);
         }
         thread::sleep(Duration::from_millis(150));
     }
@@ -248,22 +571,52 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
         || !t
             .modelo
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            .all(|b| b.is_ascii_alphanumeric() || b"._-:[]/".contains(&b))
     {
         return Err(error(
             "Revisa el workspace, el modelo y el mensaje (máximo 64 KB).",
         ));
     }
-    let ruta = ws.ruta.clone();
+    let captura = t.imagen.map(imagen).transpose()?;
+    let op = &t.opciones;
+    if matches!(t.agente, Agente::Gemini | Agente::OpenCode) {
+        if captura.is_some() || op.mcp || !op.esfuerzo.is_empty() {
+            return Err(error("Este proveedor no admite esas opciones en Agents"));
+        }
+        if !t.autorizado {
+            return Err(error("Confirma el uso de la CLI externa"));
+        }
+    }
+    if op.modo == "Implementar" {
+        c.exigir("workspace.write")?;
+    }
+    if (op.modo == "Implementar" || op.mcp) && !t.autorizado {
+        return Err(error("Confirma los permisos del turno"));
+    }
+    if !matches!(
+        op.modo.as_str(),
+        "" | "Consultar" | "Planificar" | "Implementar" | "Revisar"
+    ) || op.esfuerzo.len() > 24
+        || !op.esfuerzo.bytes().all(|b| b.is_ascii_lowercase())
+        || op.agente.starts_with('-')
+        || op.agente.len() > 100
+        || !op
+            .agente
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-.:".contains(&b))
+    {
+        return Err(error("Opciones de proveedor inválidas"));
+    }
+    let ruta = herramientas::directorio(&ws.ruta, &op.sub)?;
     let path = archivo(&dir, &t.id)?;
     let mut trabajos = ACTIVOS.lock().unwrap();
     if trabajos.contains_key(&path) {
         return Err(error("Ya hay un turno en curso"));
     }
-    if let Some(id) = &t.padre {
-        if leer(&archivo(&dir, id)?)?.padre.is_some() || id == &t.id {
-            return Err(error("Solo puede delegar el orquestador"));
-        }
+    if let Some(id) = &t.padre
+        && (leer(&archivo(&dir, id)?)?.padre.is_some() || id == &t.id)
+    {
+        return Err(error("Solo puede delegar el orquestador"));
     }
     let mut s = if path.exists() {
         leer(&path)?
@@ -277,6 +630,10 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
             mensajes: vec![],
             fallo: None,
             ocupado: false,
+            pausado: false,
+            opciones: Opciones::default(),
+            uso: Value::Null,
+            actividad: vec![],
         }
     };
     if s.agente != t.agente || s.padre != t.padre {
@@ -285,16 +642,40 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
     if s.mensajes.len() % 2 == 1 {
         s.mensajes.push(String::new())
     }
+    if s.hilo.is_some() && s.opciones.sub != t.opciones.sub {
+        return Err(error("Abre otra conversación para cambiar de carpeta"));
+    }
+    s.opciones = t.opciones;
+    s.actividad.clear();
+    s.uso = Value::Null;
     s.modelo = t.modelo;
     s.ocupado = true;
     s.fallo = None;
     s.mensajes.push(t.texto);
     guardar(&path, &s)?;
+    let pausa = Arc::new(AtomicBool::new(false));
     let cancelar = Arc::new(AtomicBool::new(false));
-    trabajos.insert(path.clone(), cancelar.clone());
+    trabajos.insert(
+        path.clone(),
+        Trabajo {
+            pausa: pausa.clone(),
+            cancelar: cancelar.clone(),
+            workspace: ws.nombre.clone(),
+            agente: s.agente,
+            inicio: Instant::now(),
+        },
+    );
     let emisor = c.emisor();
     thread::spawn(move || {
-        let resultado = ejecutar(&s, &ruta, &cancelar);
+        let resultado = ejecutar(
+            captura,
+            &mut s,
+            &ruta,
+            &cancelar,
+            &pausa,
+            emisor.clone(),
+            t.workspace.clone(),
+        );
         match resultado {
             Ok((h, texto)) => {
                 s.hilo = Some(h);
@@ -320,18 +701,38 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
 fn main() -> io::Result<()> {
     let resultado = Modulo::new()
         .metodo("listar", listar)
+        .metodo("monitor",|c,_:Value|{
+          c.exigir("workspace.read")?;
+          let activos=ACTIVOS.lock().unwrap();
+          Ok(activos.values().map(|t|json!({"workspace":t.workspace,"agente":t.agente,"segundos":t.inicio.elapsed().as_secs()})).collect::<Vec<_>>())
+        })
+        .metodo("proveedor", proveedores::datos)
+        .metodo("externas", proveedores::externas)
+        .metodo("importar", proveedores::importar)
+        .metodo("recursos", herramientas::recursos)
+        .metodo("cambios", herramientas::cambios)
+        .metodo("aislar", herramientas::aislar)
+        .metodo("mcp", herramientas::mcp)
+        .metodo("skill", herramientas::skill)
         .metodo("enviar", enviar)
+        .metodo("pausar",|c,t:Pausa|{
+            c.exigir("process.spawn")?;
+            let path=archivo(&carpeta(c)?,&t.id)?;
+            let activos=ACTIVOS.lock().unwrap();
+            let trabajo=activos.get(&path).ok_or_else(||error("El turno terminó"))?;
+            trabajo.pausa.store(t.pausar,Ordering::Relaxed);Ok(())
+        })
         .metodo("cancelar", |c, t: Id| {
             let p = archivo(&carpeta(c)?, &t.id)?;
             if let Some(b) = ACTIVOS.lock().unwrap().get(&p) {
-                b.store(true, Ordering::Relaxed)
+                b.cancelar.store(true, Ordering::Relaxed)
             }
             Ok(())
         })
         .servir();
     // El SDK espera los manejadores RPC, pero los turnos se ejecutan en segundo plano.
     for cancelar in ACTIVOS.lock().unwrap().values() {
-        cancelar.store(true, Ordering::Relaxed);
+        cancelar.cancelar.store(true, Ordering::Relaxed);
     }
     for _ in 0..40 {
         if ACTIVOS.lock().unwrap().is_empty() {

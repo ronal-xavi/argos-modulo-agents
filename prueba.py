@@ -2,7 +2,7 @@
 import json, os, subprocess, tempfile, uuid
 from pathlib import Path
 with tempfile.TemporaryDirectory() as tmp:
-    for cli in ["codex", "claude"]:
+    for cli in ["codex", "claude", "gemini","opencode"]:
         path = Path(tmp, cli)
         path.write_text("""#!/usr/bin/env python3
 import sys,time,json
@@ -12,27 +12,38 @@ if prompt=='esperar': time.sleep(20)
 hilo='12345678-1234-1234-1234-123456789012'
 if prompt=='continuar': assert hilo in args
 assert prompt not in args
-if 'exec' in args:
-    assert 'read-only' in args
+if '--approval-mode' in args:
+    assert 'plan' in args
+    print(json.dumps(dict(session_id=hilo,response='ok'),indent=2))
+elif 'run' in args:
+    assert 'plan' in args and '--pure' in args
+    print(json.dumps(dict(type='text',sessionID='ses_123456',part=dict(text='ok'))))
+elif 'exec' in args:
+    if prompt=='editar':
+        assert 'workspace-write' in args and 'model_reasoning_effort=high' in args and '--model' in args
+    else: assert 'read-only' in args
+    if prompt=='captura':
+        with open(args[args.index('--image')+1],'rb') as f: assert f.read(4)==bytes([137,80,78,71])
     print(json.dumps(dict(type='thread.started',thread_id=hilo)))
     print(json.dumps(dict(type='item.completed',item=dict(type='agent_message',text='ok'))))
 else:
     assert 'Read,Grep,Glob' in args
+    if '--input-format' in args: assert json.loads(prompt)['message']['content'][0]['type']=='image'
     print(json.dumps(dict(result='ok',session_id=hilo)))
 """)
         path.chmod(0o700)
     proc=subprocess.Popen(['backend/target/release/argos-agents'],env={'PATH':tmp+os.pathsep+os.environ['PATH'],'HOME':tmp},stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
-    def rpc(method,params={},ws='w',ok=True):
+    def rpc(method,params={},ws='w',ok=True,write=False):
         if method!='argos/iniciar':
-            params=dict(contexto=dict(ws=dict(id=ws,nombre='demo',ruta=tmp),permisos=['network','process.spawn','workspace.read']),params=params)
+            params=dict(contexto=dict(ws=dict(id=ws,nombre='demo',ruta=tmp),permisos=['network','process.spawn','workspace.read']+(['workspace.write'] if write else [])),params=params)
         proc.stdin.write(json.dumps(dict(jsonrpc='2.0',method=method,id=1,params=params))+'\n')
         proc.stdin.flush()
         data=json.loads(proc.stdout.readline())
         assert ('result' in data)==ok,data
         return data.get('result')
     def fin():
-        assert json.loads(proc.stdout.readline())['params']['evento']=='fin'
-    rpc('argos/iniciar',dict(protocolo=1,core='0.3.0',modulo=dict(id='argos.agents',version='0.1.0'),datos=tmp))
+        while json.loads(proc.stdout.readline())['params']['evento']!='fin': pass
+    rpc('argos/iniciar',dict(protocolo=1,core='0.3.0',modulo=dict(id='argos.agents',version='0.2.0'),datos=tmp))
     padre=dict(id=str(uuid.uuid4()),agente='Codex',modelo='',texto='hola',workspace='w')
     rpc('enviar',padre);fin()
     rpc('enviar',dict(padre,texto='continuar'));fin()
@@ -45,8 +56,63 @@ else:
     rpc('enviar',dict(hija,id='../x'),ok=False)
     rpc('enviar',dict(hija,texto='esperar'))
     rpc('enviar',hija,ok=False)
+    rpc('pausar',dict(id=hija['id'],pausar=True))
+    assert any(x.get('pausado') for x in rpc('listar'))
+    import time
+    time.sleep(.25)
+    rpc('pausar',dict(id=hija['id'],pausar=False))
+    assert not any(x.get('pausado') for x in rpc('listar'))
     rpc('cancelar',dict(id=hija['id']));fin()
     assert any(s['fallo']=='Cancelado' for s in rpc('listar'))
+    rpc("enviar",dict(padre,opciones=dict(sub="../")),ok=False)
+    rpc("enviar",dict(padre,opciones=dict(esfuerzo="--otra-opcion")),ok=False)
+    rpc("enviar",dict(padre,opciones=dict(mcp=True)),ok=False)
+    edit=dict(padre,texto='editar',opciones=dict(modo="Implementar",esfuerzo="high"),modelo='modelo-prueba')
+    rpc("enviar",edit,write=True,ok=False)
+    rpc("enviar",dict(edit,autorizado=True),ok=False)
+    rpc("enviar",dict(edit,autorizado=True),write=True);fin()
+    assert next(x for x in rpc('listar') if x['id']==padre['id'])['mensajes'][-1]=='ok'
+    for chat in [padre,hija]:
+        rpc("enviar",dict(chat,imagen="data:image/jpeg;base64,YQ=="),ok=False)
+        rpc("enviar",dict(chat,texto="captura",imagen="data:image/png;base64,iVBORw0KGgo="));fin()
+        assert next(x for x in rpc("listar") if x["id"]==chat["id"])["mensajes"][-1]=="ok"
+    skill=dict(nombre="mi-skill",workspace="w",agente="Codex")
+    contenido="---\nname: mi-skill\ndescription: Prueba\n---\nHola"
+    rpc("skill",dict(skill,contenido=contenido),ok=False)
+    rpc("skill",dict(skill,contenido=contenido),write=True)
+    assert rpc("skill",skill)==contenido
+    rpc("skill",dict(skill,contenido=contenido),write=True,ok=False)
+    rpc("skill",dict(skill,contenido=contenido+"!",anterior=contenido),write=True)
+    assert any(r['nombre']=='mi-skill' for r in rpc("recursos"))
+    rpc("skill",dict(skill,nombre="../fuera"),ok=False)
+    repo=Path(tmp,'demo');repo.mkdir()
+    def git(*args):subprocess.run(['git','-c','user.name=Test','-c','user.email=test@example.invalid',*args],cwd=repo,check=True,stdout=subprocess.DEVNULL)
+    git('init','-q');(repo/'uno').write_text('primero');(repo/'.env').write_text('uno')
+    git('add','uno','.env');git('commit','-m','demo')
+    (repo/'uno').write_text('segundo');(repo/'.env').write_text('NO_INCLUIR_EN_DIFF')
+    contexto=dict(workspace='w',sub='demo',id=str(uuid.uuid4()))
+    diff=rpc('cambios',contexto)
+    assert '+segundo' in diff and 'NO_INCLUIR_EN_DIFF' not in diff,diff
+    rpc('aislar',contexto,ok=False)
+    aislado=rpc('aislar',contexto,write=True)
+    assert Path(tmp,aislado,'uno').read_text()=='primero'
+    import re
+    clean=os.path.realpath(tmp)
+    carpeta=Path(tmp,'.claude/projects',re.sub('[^a-zA-Z0-9]','-',tmp));carpeta.mkdir(parents=True)
+    externo=str(uuid.uuid4())
+    with (carpeta/(externo+'.jsonl')).open('w') as f:
+        for tipo,mensaje,cwd in [('user','hola',tmp),('assistant','respuesta',tmp),('user','otro workspace','/otro')]:
+            print(json.dumps(dict(type=tipo,sessionId=externo,cwd=cwd,message=dict(content=mensaje))),file=f)
+    consulta=dict(agente='Claude',workspace='w')
+    assert rpc('externas',consulta)[0]['id']==externo
+    assert rpc('importar',dict(consulta,id=externo))==externo
+    assert next(x for x in rpc('listar') if x['id']==externo)['mensajes']==['hola','respuesta']
+    for proveedor in ['Gemini','OpenCode']:
+        turno=dict(padre,id=str(uuid.uuid4()),agente=proveedor)
+        rpc("enviar",turno,ok=False)
+        for i in range(2):
+            rpc("enviar",dict(turno,autorizado=True));fin()
+        assert next(x for x in rpc("listar") if x["id"]==turno["id"])["mensajes"]==['hola','ok','hola','ok']
     proc.stdin.close()
     assert proc.wait(timeout=3)==0
     print('OK · reanudación, aislamiento, delegación, concurrencia y cancelación')

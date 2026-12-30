@@ -258,7 +258,7 @@
         </button>
         @for (t of cola[s.id]; track $index) {
         <div class="step">
-          {{ t }}
+          {{ textoCola(t) }}
           <div class="row">
             <button
               [disabled]="$first"
@@ -443,6 +443,10 @@
             <small>{{pendientesDe(lider.id).length}} por revisar</small></div>
           @if (s.padre) {<button (click)="abrir(lider)">↗ Orquestador · {{lider.agente}}</button>}
 
+          <button class="retorno" role="switch" [attr.aria-checked]="retorno" [class.chosen]="retorno" (click)="cambiarRetorno()">
+            Respuesta automática · {{retorno ? 'Activada' : 'Desactivada'}}
+          </button>
+          <p>Un turno adicional del orquestador por encargo individual. Se comparte la tarea abreviada y hasta 1.200 caracteres del informe.</p>
           @for (d of destinos(lider.id); track d.h.id) {
             @let h = d.h;
             <section class="miembro">
@@ -1051,6 +1055,7 @@
           @if ($last && encargo(s); as b) {
             <section class="ag-encargo">
               <b>Borrador para {{'@'+b.destino}}</b>
+              @if(retorno){<small>El orquestador responderá al recibir el informe · 1 turno adicional</small>}
               <textarea #borrador rows="6" aria-label="Mensaje al subagente" [value]="m" (input)="0"></textarea>
               <div>
                 @for (d of b.opciones; track d.h.id) {

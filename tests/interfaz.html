@@ -75,7 +75,7 @@
           if (m === "cambios") return "+Nueva línea";
           if (
             m === "enviar" &&
-            !t.padre && !t.opciones.preparar &&
+            !t.padre && !t.opciones.preparar && !t.opciones.sintesis &&
             (t.opciones.esfuerzo !== "high" || t.modelo !== "demo")
           )
             throw Error("Opciones perdidas");
@@ -96,7 +96,8 @@
                 ? "## Título\n\nTexto **fuerte** y `código` <img src=x onerror=alert(1)>\n\n- uno\n- [x] dos\n\n| A | B |\n| --- | ---: |\n| 1 | 2 |\n\n```ts\nconst a = 1 < 2;\n```\n\n[malo](javascript:alert(1)) [bueno](https://example.com)"
                 : "Respuesta de prueba";
           if (anterior) {
-            if (t.opciones.preparar) anterior.opciones=t.opciones;
+            if (t.opciones.sintesis && (t.opciones.mcp || t.opciones.coordinar || t.opciones.modo!=="Consultar" || t.imagen)) throw Error("Síntesis con permisos adicionales");
+            anterior.opciones=t.opciones;
             anterior.mensajes.push(t.texto, t.opciones.preparar ? "Comprueba el commit del contrato." : respuesta);
           } else {
             chats.push({
@@ -645,10 +646,33 @@
       igual(chats[1].agente,"Codex","Destino correcto");
       igual(chats[1].padre,"jefe","Orquestador correcto");
       igual(chats[1].mensajes[0].endsWith(propuesta.value),true,"Enviar texto editado");
+      const terminar=async c=>{
+        eventos.fin({workspace:"demo",id:c.id,guardado:true});
+        await wait();await wait();
+      };
+      const principal=chats[0], hijo=chats[1];
+      const inicial=principal.mensajes.length;
+      const areaPrincipal=jefe().querySelector(".ag-compose textarea");
+      areaPrincipal.value="Conservar borrador";
+      areaPrincipal.dispatchEvent(new Event("input",{bubbles:true}));
+      hijo.mensajes[1]="Inicio "+"x".repeat(5000)+" Conclusión";
+      await terminar(hijo);
+      igual(principal.mensajes.length,inicial+2,"El orquestador responde automáticamente");
+      const informe=principal.mensajes.at(-2);
+      igual(informe.includes("Inicio") && informe.endsWith("Conclusión") && informe.length<1450,true,"Retorno compacto");
+      igual(jefe().querySelector(".ag-compose textarea").value,"Conservar borrador","No sobrescribir al sintetizar");
+      await terminar(hijo);
+      igual(principal.mensajes.length,inicial+2,"Evento duplicado sin turno extra");
       await enviarMencion("Por favor, mándale a @Codex que compruebe el commit");
       await click(".ag-encargo .primary");
       igual(chats.length,2,"Reusar Codex");
       igual(chats[1].mensajes.length,4,"Segundo mensaje");
+      principal.ocupado=true;
+      await terminar(hijo);
+      igual(principal.mensajes.length,inicial+4,"Esperar al orquestador ocupado");
+      principal.ocupado=false;
+      await terminar(principal);
+      igual(principal.mensajes.length,inicial+6,"Retorno al terminar el orquestador");
       await enviarMencion("Pídele a @codex que revise otra vez");
       await pulsar(".ag-encargo button","Descartar");
       igual(chats[1].mensajes.length,4,"Descartar sin enviar");
@@ -683,6 +707,16 @@
       igual(chats[3].agente,"Claude","Alta directa con nombre");
       await enviarMencion("@claude-api sigue");
       igual(chats.length,4,"Reutilizar Claude nombrado");
+      const totalFinal=principal.mensajes.length;
+      chats[3].fallo="Cancelado";
+      await terminar(chats[3]);
+      igual(principal.mensajes.length,totalFinal,"No sintetizar cancelaciones");
+      await click(".ver-equipo");
+      await click(".retorno");
+      await click(".ver-equipo");
+      await enviarMencion("@codex-swagger prueba manual");
+      await terminar(chats[2]);
+      igual(principal.mensajes.length,totalFinal,"Retorno apagado");
       document.body.insertAdjacentHTML(
         "beforeend",
         "<strong>QA " + "OK</strong>",

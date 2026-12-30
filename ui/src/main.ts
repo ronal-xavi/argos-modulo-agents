@@ -61,6 +61,60 @@ class Agents extends Equipo {
     { pendientes: Set<string>; resultados: string[]; padre: string }
   >();
 
+  private retornos = new Map<string, number>();
+  cambiarRetorno() {
+    this.retorno = !this.retorno;
+    if (!this.retorno) {
+      this.retornos.clear();
+      for (const [id, cola] of Object.entries(this.cola)) {
+        this.cola[id] = cola.filter(
+          (t) => typeof t === "string" || !t.sintesis,
+        );
+        for (const t of this.cola[id])
+          if (typeof t !== "string") t.devolver = false;
+      }
+    }
+    this.recordar();
+  }
+  private devolverResultado(h: Chat) {
+    const esperado = this.retornos.get(h.id);
+    if (!esperado || h.mensajes.length < esperado) return;
+    this.retornos.delete(h.id);
+    const p = h.padre && this.porId().get(h.padre);
+    const resultado = h.mensajes.at(-1)?.trim();
+    if (
+      !this.retorno ||
+      !p ||
+      p.archivada ||
+      p.padre ||
+      h.fallo ||
+      !resultado ||
+      esperado !== h.mensajes.length
+    )
+      return;
+    const caracteres = Array.from(resultado);
+    const informe =
+      caracteres.length <= 1200
+        ? resultado
+        : caracteres.slice(0, 790).join("") +
+          " …[recortado]… " +
+          caracteres.slice(-390).join("");
+    const tarea = Array.from(
+      (h.mensajes.at(-2) || "").replace(
+        /^Tarea delegada por el orquestador\.\s*/i,
+        "",
+      ),
+    )
+      .slice(0, 180)
+      .join("");
+    const texto = "Informe de " + h.agente + " · " + tarea + "\n" + informe;
+    (this.cola[p.id] ??= []).push({ texto, sintesis: true });
+    this.informar(
+      p.id,
+      p.ocupado ? "Informe en cola" : "Informe para " + p.agente,
+    );
+    this.ejecutarCola(p);
+  }
   async lote(s: Chat, lineas: string[]) {
     if (
       s.padre ||
@@ -102,7 +156,7 @@ class Agents extends Equipo {
     };
     this.lotes.set(s.id, lote);
     this.desdeOficina(() => this.abrir(s));
-    await Promise.all(hijas.map((h) => this.enviar(h)));
+    await Promise.all(hijas.map((h) => this.enviar(h, undefined, false)));
     if (epoca === this.epoca && hijas.some((h) => this.notas[h.id])) {
       this.lotes.delete(s.id);
       this.avisar(
@@ -120,6 +174,7 @@ class Agents extends Equipo {
           (s.fallo ? " · Falló la subtarea · " : " · Resultado listo · ") +
           this.titulo(s),
       );
+      this.devolverResultado(s);
       const lote = this.lotes.get(s.padre);
       if (lote?.pendientes.delete(s.id)) {
         if (s.fallo) {
@@ -223,7 +278,10 @@ class Agents extends Equipo {
           guardado: boolean;
         };
         if (workspace !== this.ws()?.id) return;
-        if (!guardado) this.api.avisos.error("No se pudo guardar el turno");
+        if (!guardado) {
+          this.retornos.delete(id);
+          this.api.avisos.error("No se pudo guardar el turno");
+        }
         void this.refrescar(id);
       }),
     ];
@@ -241,6 +299,7 @@ class Agents extends Equipo {
     this.cargar();
   }
   cargar() {
+    this.retornos.clear();
     this.finales.clear();
     this.lotes.clear();
     this.limpiarEquipo();
@@ -386,10 +445,15 @@ class Agents extends Equipo {
       (h.padre && this.lotes.get(h.padre)?.pendientes.has(h.id))
     );
   }
-  async mandar(h: Chat, texto: string) {
-    await this.enviar(h, texto);
+  async mandar(h: Chat, texto: string, devolver = false) {
+    await this.enviar(h, texto, devolver);
   }
-  async enviar(s: Chat, directo?: string) {
+  async enviar(
+    s: Chat,
+    directo?: string,
+    devolver = !!s.padre && !s.mensajes.length && this.retorno,
+    sintesis = false,
+  ) {
     if (!directo && this.esMencion(s)) {
       await this.dirigir(s);
       return;
@@ -415,8 +479,12 @@ class Agents extends Equipo {
     const opciones = {
       ...this.op(s),
       preparar,
+      sintesis,
+      ...(sintesis
+        ? { modo: "Consultar", mcp: false, coordinar: false, agente: "" }
+        : {}),
       destinos:
-        !preparar && !s.padre && this.op(s).coordinar
+        !sintesis && !preparar && !s.padre && this.op(s).coordinar
           ? this.destinos(s.id).map(
               ({ nombre, h }) => "@" + nombre + " (" + h.agente + ")",
             )
@@ -454,7 +522,13 @@ class Agents extends Equipo {
           this.ws()?.id !== workspace)
       )
         return;
-      this.menu.set("");
+      if (sintesis && !this.retorno) return;
+      if (!sintesis) this.menu.set("");
+      if (s.padre && devolver && this.retorno)
+        this.retornos.set(
+          s.id,
+          s.mensajes.length + 2 + (s.mensajes.length % 2),
+        );
       this.avances.update((v) => ({ ...v, [s.id]: "" }));
       this.vivos.update((v) => ({ ...v, [s.id]: [] }));
       await this.api.invocar("enviar", {
@@ -479,7 +553,11 @@ class Agents extends Equipo {
       if (this.ws()?.id === workspace) this.fallo(e);
     } finally {
       this.pendientes.delete(s.id);
-      if (directo && !enviado && this.epoca === epoca) {
+      if (!enviado && devolver && this.epoca === epoca)
+        this.retornos.delete(s.id);
+      if (sintesis && !enviado && this.epoca === epoca)
+        this.avisar("Informe sin enviar. Disponible en Equipo.");
+      if (directo && s.padre && !enviado && this.epoca === epoca) {
         this.respuestas[s.id] = [directo, this.respuestas[s.id]]
           .filter(Boolean)
           .join("\n");

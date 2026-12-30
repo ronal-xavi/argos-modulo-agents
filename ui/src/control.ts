@@ -198,7 +198,14 @@ export abstract class Control {
   notas: Record<string, string> = {};
   modelos: Record<string, string> = {};
   opciones: Record<string, Opciones> = {};
-  cola: Record<string, string[]> = {};
+  cola: Record<
+    string,
+    (string | { texto: string; devolver?: boolean; sintesis?: boolean })[]
+  > = {};
+  retorno = true;
+  textoCola(t: string | { texto: string }) {
+    return typeof t === "string" ? t : t.texto;
+  }
   vivos = signal<Record<string, string[]>>({});
   datos = signal<Partial<Record<Agent, Cuenta>>>({});
   estado = signal<Partial<Record<Agent, string>>>({});
@@ -370,7 +377,12 @@ export abstract class Control {
   abstract readonly pendientes: Set<string>;
   abstract abrir(s: Chat): void;
   abstract refrescar(fin?: string): Promise<void>;
-  abstract enviar(s: Chat): Promise<void>;
+  abstract enviar(
+    s: Chat,
+    directo?: string,
+    devolver?: boolean,
+    sintesis?: boolean,
+  ): Promise<void>;
   abstract crear(a: Agent, padre?: string | null, enfocar?: boolean): Chat;
   fallo(e: unknown) {
     this.error.set((e as ErrorArgos).mensaje || String(e));
@@ -459,6 +471,7 @@ export abstract class Control {
           roles: this.roles,
           prompts: this.prompts,
           nombres: this.nombres,
+          retorno: this.retorno,
           alertas: this.alertas,
         }),
       );
@@ -496,6 +509,7 @@ export abstract class Control {
     this.roles = cfg?.roles || [];
     this.prompts = cfg?.prompts || [];
     this.nombres = cfg?.nombres || {};
+    this.retorno = cfg?.retorno ?? true;
     this.alertas = cfg?.alertas ?? true;
     if (this.ws()) {
       void this.consultar("Codex");
@@ -750,19 +764,28 @@ export abstract class Control {
     this.notas[s.id] = "";
     this.panel.set("Cola");
   }
-  abstract mandar(h: Chat, texto: string): Promise<void>;
+  abstract mandar(h: Chat, texto: string, devolver?: boolean): Promise<void>;
   ejecutarCola(s: Chat) {
-    if (
-      !s.ocupado &&
-      !this.pendientes.has(s.id) &&
-      (s.padre || (!this.imagenes()[s.id] && !this.notas[s.id]?.trim())) &&
-      this.cola[s.id]?.length
-    ) {
+    const cola = this.cola[s.id];
+    if (!cola?.length || s.archivada || s.ocupado || this.pendientes.has(s.id))
+      return;
+    const t = cola[0];
+    if (typeof t !== "string" && t.sintesis) {
+      cola.shift();
+      if (this.retorno) void this.enviar(s, t.texto, false, true);
+      return;
+    }
+    if (s.padre || (!this.imagenes()[s.id] && !this.notas[s.id]?.trim())) {
       if (s.padre) {
-        void this.mandar(s, this.cola[s.id].shift()!);
+        cola.shift();
+        void this.mandar(
+          s,
+          this.textoCola(t),
+          typeof t !== "string" && t.devolver,
+        );
         return;
       }
-      this.notas[s.id] = this.cola[s.id].shift()!;
+      this.notas[s.id] = this.textoCola(cola.shift()!);
       void this.enviar(s);
     }
   }
@@ -789,7 +812,7 @@ export abstract class Control {
     if (alias) this.nombrar(h, alias);
     this.op(h).sub = this.op(s).sub;
     this.notas[h.id] = "Tarea delegada por el orquestador.\n" + m[2];
-    void this.enviar(h);
+    void this.enviar(h, undefined, this.retorno);
     return true;
   }
   avisar(m: string) {

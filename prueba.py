@@ -49,7 +49,11 @@ else:
     if prompt=='sin sesion':
         print(json.dumps(dict(type='assistant',error='authentication_failed')))
         sys.exit(1)
-    if 'mandale a @codex' in prompt:
+    if 'Informe de Codex' in prompt:
+        assert 'Responde al usuario' in prompt and 'Equipo disponible' not in prompt
+        assert '--resume' in args and hilo in args and args[args.index('--tools')+1]==''
+        assert 'mandale a @codex' not in prompt
+    elif 'mandale a @codex' in prompt:
         assert 'solo el borrador' in prompt and 'Equipo disponible' not in prompt
         assert args[args.index('--tools')+1]=='' and '--strict-mcp-config' in args
     else:
@@ -187,6 +191,8 @@ else:
     rpc('enviar',jefe);fin()
     preparado=next(x for x in rpc('listar') if x['id']==jefe['id'])
     assert preparado['mensajes']==[jefe['texto'],'ok'] and preparado['opciones']['preparar']
+    rpc('enviar',dict(jefe,texto='Informe de Codex: verificado',opciones=dict(sintesis=True,modo='Consultar')));fin()
+    assert next(x for x in rpc('listar') if x['id']==jefe['id'])['mensajes'][-1]=='ok'
     fallo=dict(hija,id=str(uuid.uuid4()),texto='sin sesion')
     rpc('enviar',fallo);fin()
     assert 'claude auth login' in next(x for x in rpc('listar') if x['id']==fallo['id'])['fallo']

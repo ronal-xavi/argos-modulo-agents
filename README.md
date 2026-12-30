@@ -1,4 +1,4 @@
-# Agents 0.6.2 para Argos Core
+# Agents 0.6.3 para Argos Core
 
 Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 
@@ -44,6 +44,10 @@ Si quieres que el orquestador redacte el encargo con contexto, escribe por ejemp
 Desde el orquestador, escribe `@` y elige un integrante para continuar su conversación sin cambiar de pestaña. Si hay un solo Claude, `@claude revisa los cambios` continúa su hilo. Si hay varios, usa el alias sugerido. Si aún no hay ninguno, se crea uno. Usa `/delegar Claude revisa los cambios` para crear otra subtarea. Con `@todos` se confirman los destinatarios del equipo actual antes de enviar. Cada turno consume la cuota de su proveedor y mantiene sus permisos.
 
 Cerrar una subpestaña con la × o ⌘W conserva el trabajo en curso. En **Equipo** puedes reabrirla, detener la ejecución, enviar mensajes, revisar informes y pedir cambios. Si está ocupada, el mensaje queda en cola. Si deniegas el permiso, recupera el texto en Equipo. Las colas y borradores son temporales. Archivar retira al agente de las menciones hasta restaurarlo. Eliminar de Agents borra su copia local tras confirmar y conserva los archivos del proyecto y el historial propio de la CLI.
+
+**Equipo → Respuesta automática** se activa por defecto por workspace. En encargos individuales, incluidas las menciones directas, el primer turno de una nueva subtarea y los mensajes de Equipo, el orquestador responde al finalizar el trabajo. Argos comparte hasta 180 caracteres de la tarea y 1.200 de la respuesta final con el proveedor del orquestador. Si el resultado es largo, conserva el inicio y el final. El informe completo queda en la subtarea. No adjunta archivos, actividad ni transcripciones. Se consume un turno adicional en modo consulta y la CLI puede contabilizar el contexto de la sesión. Los proveedores externos mantienen su confirmación.
+
+El retorno espera si el orquestador está ocupado y conserva sus borradores. Funciona mientras Agents sigue abierto en el mismo workspace. Los mensajes posteriores escritos directamente dentro del chat del subagente y las difusiones a `@todos` no activan el retorno. Los lotes conservan su síntesis conjunta. Si cierras la aplicación o cambias de workspace, puedes usar «Enviar al orquestador» desde la subtarea.
 
 Con las propuestas activas, el orquestador recibe los alias del equipo y sus proveedores. Puede proponer `/mensaje @alias texto` para un hilo existente. Revisa y confirma antes de enviar.
 

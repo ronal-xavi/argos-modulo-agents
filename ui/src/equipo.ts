@@ -176,7 +176,7 @@ export abstract class Equipo extends Pestanas {
     this.menu.set("");
     this.enfocarTexto(p.id);
   }
-  async directo(h: Chat, texto: string) {
+  async directo(h: Chat, texto: string, devolver = this.retorno) {
     const actual = this.porId().get(h.id);
     if (
       !actual?.padre ||
@@ -190,12 +190,12 @@ export abstract class Equipo extends Pestanas {
       this.pendientes.has(h.id) ||
       this.cola[h.id]?.length
     ) {
-      (this.cola[h.id] ??= []).push(texto);
+      (this.cola[h.id] ??= []).push({ texto, devolver });
       this.informar(actual.padre, "En cola · " + this.titulo(h));
       return;
     }
     this.informar(actual.padre, "Enviando a " + this.titulo(h));
-    await this.mandar(actual, texto);
+    await this.mandar(actual, texto, devolver);
   }
   async responder(h: Chat) {
     const texto = this.respuestas[h.id]?.trim();
@@ -270,7 +270,9 @@ export abstract class Equipo extends Pestanas {
       this.menu.set("");
       this.error.set("");
       this.avisoEquipo.set(null);
-      await Promise.all(elegidos.map(({ h }) => this.directo(h, texto)));
+      await Promise.all(
+        elegidos.map(({ h }) => this.directo(h, texto, !todos && this.retorno)),
+      );
       if (todos && e === this.epoca && !this.error())
         this.informar(p.id, "Destinatarios · " + elegidos.length);
       return true;

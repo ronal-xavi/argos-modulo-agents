@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.6.3
+
+- Al terminar un encargo individual, el orquestador retoma su conversación y responde con un informe breve, incluso si estás en otra pestaña de Agents.
+- Equipo permite desactivar la respuesta automática. Cada retorno usa un turno adicional con hasta 1.200 caracteres de resultado y 180 de tarea.
+- Se respetan los borradores y la cola del orquestador. Las cancelaciones, los fallos, las difusiones y los avisos duplicados no generan turnos de retorno.
+
 ## 0.6.2
 
 - El menú de menciones permite seleccionar subagentes y crear hilos con nombre como `@codex-swagger` en el equipo del orquestador.

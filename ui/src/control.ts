@@ -610,7 +610,10 @@ export abstract class Control {
         sub,
         id: s.id,
       });
-      if (e === this.epoca) this.op(s).sub = ruta;
+      if (e !== this.epoca) return;
+      this.op(s).sub = ruta;
+      // Las opciones no son una señal: avisa a la vista de la carpeta nueva.
+      this.chats.update((lista) => [...lista]);
     } catch (ex) {
       this.fallo(ex);
     }

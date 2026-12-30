@@ -83,7 +83,9 @@
           const respuesta =
             t.texto === "Coordina"
               ? "/delegar Claude Revisar pruebas\n/delegar Codex Revisar errores"
-              : "Respuesta de prueba";
+              : t.texto === "Formato"
+                ? "## Título\n\nTexto **fuerte** y `código` <img src=x onerror=alert(1)>\n\n- uno\n- [x] dos\n\n| A | B |\n| --- | ---: |\n| 1 | 2 |\n\n```ts\nconst a = 1 < 2;\n```\n\n[malo](javascript:alert(1)) [bueno](https://example.com)"
+                : "Respuesta de prueba";
           if (anterior) {
             anterior.mensajes.push(t.texto, respuesta);
           } else {
@@ -186,6 +188,30 @@
         !resumen.includes("Revisar errores")
       )
         throw Error("Síntesis incompleta");
+      await enviar("Formato");
+      const md = [...el.querySelectorAll(".ag-md")].at(-1);
+      if (
+        !md.querySelector("h2") ||
+        !md.querySelector("strong") ||
+        md.querySelectorAll("li").length !== 2 ||
+        getComputedStyle(md.querySelector("ul")).listStyleType !== "disc" ||
+        md.querySelectorAll("td").length !== 2 ||
+        md.querySelector("pre code").textContent !== "const a = 1 < 2;" ||
+        !md.querySelector("[data-copiar]")
+      )
+        throw Error("Markdown sin formato");
+      if (
+        md.querySelector("img, [onerror]") ||
+        md.innerHTML.includes('href="javascript')
+      )
+        throw Error("Markdown sin sanear");
+      const enlace = md.querySelector("a[href^=https]");
+      if (
+        enlace.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true }),
+        )
+      )
+        throw Error("El enlace navega");
       await click(".model");
       await click(".popup .sectiontitle button");
       await button("Consultar");

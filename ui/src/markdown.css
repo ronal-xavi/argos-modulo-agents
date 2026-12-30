@@ -1,0 +1,159 @@
+.ag-md {
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.ag-md > :first-child {
+  margin-top: 0;
+}
+.ag-md > :last-child {
+  margin-bottom: 0;
+}
+.ag-md p,
+.ag-md ul,
+.ag-md ol,
+.ag-md blockquote {
+  margin: 0 0 10px;
+}
+.ag-md h1,
+.ag-md h2,
+.ag-md h3,
+.ag-md h4,
+.ag-md h5,
+.ag-md h6 {
+  margin: 18px 0 8px;
+  font-family: inherit;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--fg);
+}
+.ag-md h1 {
+  font-size: 1.4em;
+}
+.ag-md h2 {
+  font-size: 1.22em;
+}
+.ag-md h3 {
+  font-size: 1.08em;
+}
+.ag-md h4,
+.ag-md h5,
+.ag-md h6 {
+  font-size: 1em;
+}
+.ag-md ul,
+.ag-md ol {
+  padding-left: 22px;
+}
+.ag-md ul {
+  list-style: disc;
+}
+.ag-md ol {
+  list-style: decimal;
+}
+.ag-md li {
+  margin: 3px 0;
+}
+.ag-md li > ul,
+.ag-md li > ol,
+.ag-md li > p {
+  margin: 3px 0;
+}
+.ag-md strong {
+  font-weight: 650;
+}
+.ag-md a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ag-md blockquote {
+  padding: 2px 12px;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+.ag-md hr {
+  margin: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.ag-md code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--panel);
+  font: 0.92em var(--f-mono);
+}
+.ag-md .md-codigo {
+  margin: 10px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--panel);
+}
+.ag-md .md-codigo > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+.ag-md .md-codigo button {
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.ag-md .md-codigo button:hover,
+.ag-md .md-codigo button:focus-visible {
+  background: var(--sel);
+  color: var(--accent);
+}
+.ag-md pre {
+  margin: 0;
+  padding: 11px 14px;
+  overflow: auto;
+}
+.ag-md pre code {
+  padding: 0;
+  background: none;
+  white-space: pre;
+  overflow-wrap: normal;
+  font: 12px/1.6 var(--f-mono);
+}
+.ag-md .md-tabla {
+  margin: 10px 0;
+  overflow-x: auto;
+}
+.ag-md table {
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+.ag-md th,
+.ag-md td {
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.ag-md th[align="right"],
+.ag-md td[align="right"] {
+  text-align: right;
+}
+.ag-md th[align="center"],
+.ag-md td[align="center"] {
+  text-align: center;
+}
+.ag-md th {
+  background: var(--panel);
+  font-weight: 650;
+}
+.ag-md blockquote > :last-child {
+  margin-bottom: 0;
+}

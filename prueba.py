@@ -8,8 +8,17 @@ with tempfile.TemporaryDirectory() as tmp:
 import sys,time,json
 prompt=sys.stdin.read()
 args=sys.argv[1:]
-if prompt=='esperar': time.sleep(20)
 hilo='12345678-1234-1234-1234-123456789012'
+if prompt=='esperar': time.sleep(20)
+if prompt in ('interrumpir','fondo'):
+    import subprocess
+    print(json.dumps(dict(type='thread.started',thread_id=hilo)))
+    print(json.dumps(dict(type='item.completed',item=dict(type='agent_message',text='ok'))),flush=True)
+    if prompt=='interrumpir': time.sleep(20)
+    subprocess.Popen(['sleep','25'])
+    sys.exit()
+if 'retomar' in prompt:
+    assert 'resume' not in args and 'Usuario: esperar' in prompt and prompt.endswith('retomar')
 if prompt=='continuar': assert hilo in args
 assert prompt not in args
 if '--approval-mode' in args:
@@ -29,7 +38,9 @@ elif 'exec' in args:
         assert 'workspace-write' in args and 'model_reasoning_effort=high' in args and '--model' in args
     else: assert 'read-only' in args
     if prompt=='captura':
-        with open(args[args.index('--image')+1],'rb') as f: assert f.read(4)==bytes([137,80,78,71])
+        ruta=next(a for a in args if a.startswith('--image=')).split('=',1)[1]
+        assert 'resume' in args and '--image' not in args
+        with open(ruta,'rb') as f: assert f.read(4)==bytes([137,80,78,71])
     print(json.dumps(dict(type='thread.started',thread_id=hilo)))
     print(json.dumps(dict(type='item.completed',item=dict(type='agent_message',text='ok'))))
 else:
@@ -44,16 +55,23 @@ else:
 """)
         path.chmod(0o700)
     proc=subprocess.Popen(['backend/target/release/argos-agents'],env={'PATH':tmp+os.pathsep+os.environ['PATH'],'HOME':tmp},stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+    eventos=[]
+    def leer():
+        data=json.loads(proc.stdout.readline())
+        if 'params' in data: eventos.append(data['params'])
+        return data
     def rpc(method,params={},ws='w',ok=True,write=False):
         if method!='argos/iniciar':
             params=dict(contexto=dict(ws=dict(id=ws,nombre='demo',ruta=tmp),permisos=['network','process.spawn','workspace.read']+(['workspace.write'] if write else [])),params=params)
         proc.stdin.write(json.dumps(dict(jsonrpc='2.0',method=method,id=1,params=params))+'\n')
         proc.stdin.flush()
-        data=json.loads(proc.stdout.readline())
+        data=leer()
+        while 'params' in data: data=leer()
         assert ('result' in data)==ok,data
         return data.get('result')
     def fin():
-        while json.loads(proc.stdout.readline())['params']['evento']!='fin': pass
+        while not any(e['evento']=='fin' for e in eventos): leer()
+        eventos.clear()
     rpc('argos/iniciar',dict(protocolo=1,core='0.3.0',modulo=dict(id='argos.agents',version='0.2.0'),datos=tmp))
     padre=dict(id=str(uuid.uuid4()),agente='Codex',modelo='',texto='hola',workspace='w')
     rpc('enviar',padre);fin()
@@ -113,23 +131,28 @@ else:
     carpeta=Path(tmp,'.claude/projects',re.sub('[^a-zA-Z0-9]','-',tmp));carpeta.mkdir(parents=True)
     externo=str(uuid.uuid4())
     with (carpeta/(externo+'.jsonl')).open('w') as f:
-        for tipo,mensaje,cwd in [('user','hola',tmp),('assistant','respuesta',tmp),('user','otro workspace','/otro')]:
+        for tipo,mensaje,cwd in [('user','hola',tmp),('assistant','respuesta',tmp),('user','en subcarpeta',tmp+'/demo'),('assistant','hecho',tmp+'/demo')]:
             print(json.dumps(dict(type=tipo,sessionId=externo,cwd=cwd,message=dict(content=mensaje))),file=f)
     consulta=dict(agente='Claude',workspace='w')
     assert rpc('externas',consulta)[0]['id']==externo
     assert rpc('importar',dict(consulta,id=externo))==externo
-    assert next(x for x in rpc('listar') if x['id']==externo)['mensajes']==['hola','respuesta']
+    assert next(x for x in rpc('listar') if x['id']==externo)['mensajes']==['hola','respuesta','en subcarpeta','hecho']
+    # Una sesión que empezó en otra carpeta no se lista, no se importa ni se elimina.
+    ajeno=str(uuid.uuid4());otro=carpeta/(ajeno+'.jsonl')
+    otro.write_text('\n'.join(json.dumps(dict(type='user',sessionId=ajeno,cwd=cwd,message=dict(content='x'))) for cwd in ['/otro',tmp]))
+    assert all(x['id']!=ajeno for x in rpc('externas',consulta))
+    rpc('importar',dict(consulta,id=ajeno),ok=False)
+    rpc('gestionarHistorial',dict(consulta,id=ajeno,local=False,accion='eliminar'),ok=False,write=True)
+    assert otro.exists()
     eliminar=dict(consulta,id=externo,local=True,accion='eliminar')
-    rpc('gestionarHistorial',eliminar,ok=False,write=True)
     registro=carpeta/(externo+'.jsonl')
-    assert registro.exists()
-    registro.write_text(registro.read_text().splitlines()[0]+'\n')
+    anexos=carpeta/externo/'subagents';anexos.mkdir(parents=True);(anexos/'a.jsonl').write_text('{}')
     rpc('gestionarHistorial',eliminar,ok=False)
     rpc('gestionarHistorial',eliminar,ws='otro',write=True,ok=False)
     rpc('gestionarHistorial',dict(eliminar,local=False),write=True,ok=False)
     assert registro.exists()
     rpc('gestionarHistorial',eliminar,write=True)
-    assert not registro.exists() and all(x['id']!=externo for x in rpc('listar'))
+    assert not registro.exists() and not (carpeta/externo).exists() and all(x['id']!=externo for x in rpc('listar'))
     nuevo=str(uuid.uuid4())
     cli=carpeta/(nuevo+'.jsonl')
     cli.write_text(json.dumps(dict(type='user',sessionId=nuevo,cwd=tmp,message=dict(content='prueba'))))
@@ -152,6 +175,31 @@ else:
     rpc('imagenGenerada',img,ws='otro',ok=False)
     for nombre in ['enlace.png','../exec-demo.png']:
         rpc('imagenGenerada',dict(img,nombre=nombre),ok=False)
+    # Interrumpir el primer turno conserva el hilo o, si no llegó a usarse, el contexto.
+    def mio(c): return next(x for x in rpc('listar') if x['id']==c['id'])
+    corte=dict(padre,id=str(uuid.uuid4()),texto='interrumpir')
+    rpc('enviar',corte);time.sleep(1);rpc('cancelar',dict(id=corte['id']));fin()
+    assert mio(corte)['hilo'] and mio(corte)['fallo']=='Cancelado'
+    rpc('enviar',dict(corte,texto='continuar'));fin()
+    assert mio(corte)['mensajes'][-1]=='ok'
+    corte=dict(padre,id=str(uuid.uuid4()),texto='esperar')
+    rpc('enviar',corte);time.sleep(.5);rpc('cancelar',dict(id=corte['id']));fin()
+    assert not mio(corte)['hilo']
+    rpc('enviar',dict(corte,texto='retomar'));fin()
+    assert mio(corte)['mensajes'][-1]=='ok',mio(corte)
+    # Un proceso en segundo plano no mantiene el turno abierto.
+    fondo=dict(padre,id=str(uuid.uuid4()),texto='fondo')
+    inicio=time.time();rpc('enviar',fondo);fin()
+    assert time.time()-inicio<6 and mio(fondo)['mensajes'][-1]=='ok'
+    # El historial de un worktree retirado se puede eliminar.
+    retirado=dict(hija,padre=None,id=str(uuid.uuid4()),opciones=dict(sub='temporal'))
+    Path(tmp,'temporal').mkdir();rpc('enviar',retirado);fin();Path(tmp,'temporal').rmdir()
+    rpc('gestionarHistorial',dict(consulta,id=retirado['id'],local=True,accion='eliminar'),write=True)
+    # Un registro dañado no oculta los demás.
+    total=len(rpc('listar'))
+    next(Path(tmp).glob('ws-*')).joinpath(str(uuid.uuid4())+'.json').write_text('{')
+    assert len(rpc('listar'))==total
+    assert any(e['evento']=='danada' for e in eventos)
     proc.stdin.close()
     assert proc.wait(timeout=3)==0
     print('OK · reanudación, aislamiento, delegación, concurrencia y cancelación')

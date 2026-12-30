@@ -410,13 +410,7 @@
             ><b>{{ nombre(s.agente) }}</b
             ><small>{{ s.modelo || "Modelo de la CLI" }}</small>
           </div>
-          <div class="ag-message">
-            @for (parte of m.split("```"); track $index) { @if ($odd) {
-            <pre class="code">{{ parte }}</pre>
-            } @else {
-            <span>{{ parte }}</span>
-            } }
-          </div>
+          <ag-md [texto]="m" />
           } @else {
           <small>Turno sin respuesta</small>
           } @for (archivo of s.imagenes?.[$index]; track archivo) {
@@ -442,8 +436,9 @@
               ><span
                 ><b>{{ nombre(h.agente) }} · {{ titulo(h).slice(0, 35) }}</b
                 ><small
-                  >{{ (h.ocupado ? h.mensajes[0] : h.fallo || h.mensajes.at(-1)
-                  || "Pendiente" ).slice(0, 160) }}</small
+                  >{{ plano((h.ocupado ? h.mensajes[0] : h.fallo ||
+                  h.mensajes.at(-1) || "Pendiente" ).slice(0, 400)).slice(0,
+                  160) }}</small
                 ></span
               >
               <span class="ag-status" [class]="color(h)"
@@ -486,7 +481,7 @@
             }
           </details>
           } @if (s.ocupado) { @if (avances()[s.id]) {
-          <div class="ag-message">{{ avances()[s.id] }}</div>
+          <ag-md [texto]="avances()[s.id]" />
           }
           <p>
             <i></i>
@@ -742,7 +737,11 @@
       <div class="stream">
         <div class="column">
           @for (m of l.mensajes; track $index) {
-          <div class="ag-message" [class.user]="$even">{{ m }}</div>
+          @if ($even) {
+          <div class="ag-message user">{{ m }}</div>
+          } @else {
+          <ag-md [texto]="m" />
+          }
           @for (archivo of l.imagenes?.[$index]; track archivo) {
           <ag-imagen [idChat]="l.id" [nombre]="archivo" />
           } } @if (l.imagenes?.['galeria']; as anteriores) {

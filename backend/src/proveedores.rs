@@ -305,6 +305,7 @@ pub fn externas(c: &Contexto, p: Consulta) -> Result<Value, Error> {
                         continue;
                     }
                     let mut pares = vec![];
+                    let mut propia = false;
                     let Ok(f) = fs::File::open(&path) else {
                         continue;
                     };
@@ -315,11 +316,15 @@ pub fn externas(c: &Contexto, p: Consulta) -> Result<Value, Error> {
                         let Ok(v) = serde_json::from_str::<Value>(&l) else {
                             continue;
                         };
-                        if v["cwd"].as_str() != dir.to_str()
-                            || v["isSidechain"] == true
-                            || v["isMeta"] == true
-                            || v["sessionId"] != id
-                        {
+                        // La sesión pertenece a la carpeta donde empezó, aunque después
+                        // Claude trabaje en otras.
+                        if !propia && matches!(v["type"].as_str(), Some("user" | "assistant")) {
+                            if v["cwd"].as_str() != dir.to_str() {
+                                break;
+                            }
+                            propia = true;
+                        }
+                        if v["isSidechain"] == true || v["isMeta"] == true || v["sessionId"] != id {
                             continue;
                         }
                         if v["type"] == "user" || v["type"] == "assistant" {
@@ -335,6 +340,9 @@ pub fn externas(c: &Contexto, p: Consulta) -> Result<Value, Error> {
                         }
                     }
                     if p.id.is_some() {
+                        if !propia {
+                            return Err(error("La conversación pertenece a otro workspace"));
+                        }
                         return Ok(json!(mensajes(pares)));
                     }
                 }
@@ -403,7 +411,7 @@ fn eliminar_claude(dir: &Path, hilo: &str) -> Result<(), Error> {
     let base = proyecto_claude(dir)?;
     let path = base.join(format!("{hilo}.jsonl"));
     if !path.try_exists().map_err(error)? {
-        let real = dir.canonicalize().map_err(error)?;
+        let real = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
         if real != dir {
             return eliminar_claude(&real, hilo);
         }
@@ -423,7 +431,8 @@ fn eliminar_claude(dir: &Path, hilo: &str) -> Result<(), Error> {
         let v: Value = serde_json::from_str(&linea.map_err(error)?)
             .map_err(|_| error("Registro incompleto de Claude"))?;
         if matches!(v["type"].as_str(), Some("user" | "assistant")) {
-            if v["sessionId"] != hilo || v["cwd"].as_str() != dir.to_str() {
+            // Basta con la carpeta de inicio: durante la sesión Claude puede cambiar a otras.
+            if v["sessionId"] != hilo || (!coincide && v["cwd"].as_str() != dir.to_str()) {
                 return Err(error("El historial incluye otra sesión o carpeta"));
             }
             coincide = true;
@@ -435,7 +444,29 @@ fn eliminar_claude(dir: &Path, hilo: &str) -> Result<(), Error> {
     {
         return Err(error("No se pudo confirmar la sesión de Claude"));
     }
+    // Subagentes y resultados de herramientas. Va antes que el registro para poder reintentar.
+    let anexos = base.join(hilo);
+    match anexos.symlink_metadata() {
+        Ok(m) if m.is_dir() => fs::remove_dir_all(anexos).map_err(error)?,
+        Ok(_) => return Err(error("Directorio de la sesión inválido")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(error(e)),
+    }
     fs::remove_file(path).map_err(error)
+}
+
+/// Carpeta del hilo. Si ya no existe (por ejemplo, un worktree retirado) se deduce su ruta
+/// para poder gestionar el historial.
+fn carpeta_del_hilo(raiz: &Path, sub: &str) -> Result<PathBuf, Error> {
+    let real = raiz.canonicalize().map_err(error)?;
+    let ruta = real.join(sub);
+    let dentro = Path::new(sub)
+        .components()
+        .all(|c| matches!(c, std::path::Component::Normal(_)));
+    if dentro && !ruta.try_exists().map_err(error)? {
+        return Ok(ruta);
+    }
+    herramientas::directorio(raiz, sub)
 }
 
 pub fn gestionar(c: &Contexto, g: Gestion) -> Result<(), Error> {
@@ -466,9 +497,9 @@ pub fn gestionar(c: &Contexto, g: Gestion) -> Result<(), Error> {
         .map(|s| s.opciones.sub.clone())
         .unwrap_or_default();
     let cwd = if sub.is_empty() {
-        raiz
+        raiz.clone()
     } else {
-        herramientas::directorio(&raiz, &sub)?
+        carpeta_del_hilo(&raiz, &sub)?
     };
     if !g.local
         && chats
@@ -498,7 +529,7 @@ pub fn gestionar(c: &Contexto, g: Gestion) -> Result<(), Error> {
         (Agente::Codex, "archivar" | "restaurar") => {
             let archivar = g.accion == "archivar";
             if let Some(h) = hilo {
-                let mut canal = Canal::nuevo(p.agente, &cwd)?;
+                let mut canal = Canal::nuevo(p.agente, if cwd.is_dir() { &cwd } else { &raiz })?;
                 let params = json!({"threadId":h});
                 let info = canal.rpc(2, "thread/read", params.clone())?;
                 let thread = &info["thread"];

@@ -25,6 +25,15 @@ struct Pausa {
     id: String,
     pausar: bool,
 }
+/// Lo leído de la CLI. Se comparte para conservarlo aunque el turno se interrumpa.
+#[derive(Default)]
+struct Lectura {
+    datos: String,
+    actividad: Vec<String>,
+    uso: Value,
+    sin_sesion: bool,
+    hilo: Option<String>,
+}
 struct Trabajo {
     pausa: Arc<AtomicBool>,
     cancelar: Arc<AtomicBool>,
@@ -140,7 +149,14 @@ fn listar(c: &Contexto, _: Value) -> Result<Vec<Chat>, Error> {
     for entry in fs::read_dir(&dir).map_err(error)? {
         let p = entry.map_err(error)?.path();
         if p.extension().is_some_and(|x| x == "json") {
-            let mut s = leer(&p)?;
+            // Un registro dañado no debe ocultar el resto del historial.
+            let Ok(mut s) = leer(&p) else {
+                c.emisor().emitir(
+                    "danada",
+                    json!({"workspace":c.exigir_workspace()?.id,"archivo":p}),
+                );
+                continue;
+            };
             s.pausado = trabajos
                 .get(&p)
                 .is_some_and(|t| t.pausa.load(Ordering::Relaxed));
@@ -275,8 +291,8 @@ fn ejecutar(
     ruta: &Path,
     cancelar: &AtomicBool,
     pausa: &AtomicBool,
-    emisor: argos_sidecar::Emisor,
-    workspace: String,
+    (emisor, workspace): (argos_sidecar::Emisor, String),
+    lectura: &Arc<Mutex<Lectura>>,
 ) -> Result<(String, String), String> {
     let op = &s.opciones;
     let editar = op.modo == "Implementar";
@@ -372,7 +388,10 @@ fn ejecutar(
                 .tempfile()
                 .map_err(|e| e.to_string())?;
             file.write_all(&img.bytes).map_err(|e| e.to_string())?;
-            cmd.arg("--image").arg(file.path());
+            // --image acepta varios valores: separado se quedaría también con «resume» o «-».
+            let mut arg = std::ffi::OsString::from("--image=");
+            arg.push(file.path());
+            cmd.arg(arg);
             adjunto = Some(file);
         } else {
             cmd.args(["--input-format", "stream-json"]);
@@ -412,18 +431,16 @@ fn ejecutar(
     let salida = hijo.stdout.take().unwrap();
     let id = s.id.clone();
     let agente = s.agente;
+    let compartida = lectura.clone();
     let lector = thread::spawn(move || {
-        let mut datos = String::new();
-        let mut actividad = Vec::new();
-        let mut uso = Value::Null;
-        let mut sin_sesion = false;
         for linea in BufReader::new(salida.take(16_000_000))
             .lines()
             .map_while(Result::ok)
         {
             if agente == Agente::Gemini {
-                datos.push_str(&linea);
-                datos.push('\n');
+                let mut l = compartida.lock().unwrap();
+                l.datos.push_str(&linea);
+                l.datos.push('\n');
                 continue;
             }
             let Ok(v) = serde_json::from_str::<Value>(&linea) else {
@@ -436,11 +453,12 @@ fn ejecutar(
                             .as_str()
                             .is_some_and(|s| s.starts_with("Not logged in"))))
             {
-                sin_sesion = true;
+                compartida.lock().unwrap().sin_sesion = true;
             }
             if !v["usage"].is_null() {
-                uso = v["usage"].clone()
+                compartida.lock().unwrap().uso = v["usage"].clone()
             }
+            anotar_hilo(agente, &v, &mut compartida.lock().unwrap());
             let item = &v["item"];
             let mut paso = None;
             match v["type"].as_str() {
@@ -481,9 +499,10 @@ fn ejecutar(
             }
             if let Some(p) = paso {
                 let p = p.chars().take(320).collect::<String>();
-                if actividad.len() < 150 {
+                let mut l = compartida.lock().unwrap();
+                if l.actividad.len() < 150 {
                     emisor.emitir("actividad", json!({"id":id,"workspace":workspace,"paso":p}));
-                    actividad.push(p);
+                    l.actividad.push(p);
                 }
             }
             if v["type"] == "text"
@@ -492,11 +511,11 @@ fn ejecutar(
                 || v["type"] == "item.completed" && item["type"] == "agent_message"
                 || v.get("result").is_some()
             {
-                datos.push_str(&linea);
-                datos.push('\n');
+                let mut l = compartida.lock().unwrap();
+                l.datos.push_str(&linea);
+                l.datos.push('\n');
             }
         }
-        (datos, actividad, uso, sin_sesion)
     });
     let mut entrada = hijo.stdin.take().unwrap();
     let mut prompt = s.mensajes.last().unwrap().clone();
@@ -506,6 +525,9 @@ fn ejecutar(
     }
     if op.modo == "Revisar" {
         prompt = format!("Revisa riesgos, errores y pruebas. Cita archivos y líneas.\n{prompt}")
+    }
+    if s.hilo.is_none() && s.mensajes.len() > 1 {
+        prompt = format!("{}\n{prompt}", contexto_previo(&s.mensajes))
     }
     if op.coordinar && s.padre.is_none() {
         prompt = format!(
@@ -563,8 +585,27 @@ fn ejecutar(
             .into());
         }
         if let Some(fin) = hijo.try_wait().map_err(|e| e.to_string())? {
-            let (datos, actividad, uso, sin_sesion) =
-                lector.join().map_err(|_| "Error al leer la CLI")?;
+            // Un proceso en segundo plano puede heredar la salida y mantenerla abierta.
+            // Tras un margen se cierra el grupo y se usa lo que ya respondió la CLI.
+            for espera in 0..60 {
+                if lector.is_finished() {
+                    break;
+                }
+                if espera == 40 {
+                    // SAFETY: el grupo se creó para este turno y aún tiene la salida abierta.
+                    unsafe {
+                        libc::kill(grupo, libc::SIGKILL);
+                    }
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            let Lectura {
+                datos,
+                actividad,
+                uso,
+                sin_sesion,
+                ..
+            } = std::mem::take(&mut *lectura.lock().map_err(|_| "Error al leer la CLI")?);
             if sin_sesion {
                 return Err("Claude Code no reconoce tu sesión. Ejecuta claude auth login en la terminal y vuelve a intentarlo.".into());
             }
@@ -579,6 +620,54 @@ fn ejecutar(
         }
         thread::sleep(Duration::from_millis(150));
     }
+}
+/// Guarda el hilo cuando el agente ya ha trabajado en él: antes la CLI podría no haberlo
+/// registrado y la reanudación fallaría siempre.
+fn anotar_hilo(agente: Agente, v: &Value, l: &mut Lectura) {
+    let tipo = v["type"].as_str().unwrap_or_default();
+    let (id, confirmado) = match agente {
+        Agente::Codex if tipo == "thread.started" => {
+            // Provisional: solo cuenta si después llega algún item.
+            l.hilo = v["thread_id"].as_str().map(|h| format!("?{h}"));
+            return;
+        }
+        Agente::Codex => (
+            l.hilo.as_deref().and_then(|h| h.strip_prefix('?')),
+            tipo.starts_with("item."),
+        ),
+        Agente::Claude => (
+            v["session_id"].as_str(),
+            tipo == "assistant" && v["error"].is_null() && !l.sin_sesion,
+        ),
+        Agente::OpenCode => (v["sessionID"].as_str(), tipo != "error"),
+        Agente::Gemini => return,
+    };
+    if confirmado && let Some(h) = id.filter(|h| hilo_valido(agente, h)) {
+        l.hilo = Some(h.to_owned())
+    }
+}
+/// Sin un hilo que reanudar, el proveedor no conoce lo anterior: se le reenvía lo más reciente.
+fn contexto_previo(mensajes: &[String]) -> String {
+    const MAX: usize = 24_000;
+    let mut partes = vec![];
+    let mut total = 0;
+    for (i, m) in mensajes[..mensajes.len() - 1].iter().enumerate().rev() {
+        if m.trim().is_empty() {
+            continue;
+        }
+        let rol = if i % 2 == 0 { "Usuario" } else { "Agente" };
+        let parte = format!("{rol}: {}", m.chars().take(8_000).collect::<String>());
+        total += parte.len();
+        if total > MAX {
+            break;
+        }
+        partes.push(parte)
+    }
+    partes.reverse();
+    format!(
+        "Mensajes anteriores de esta conversación, cuyo turno se interrumpió:\n{}\n\nInstrucción actual:",
+        partes.join("\n\n")
+    )
 }
 fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
     c.exigir("process.spawn")?;
@@ -695,14 +784,15 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
     );
     let emisor = c.emisor();
     thread::spawn(move || {
+        let lectura = Arc::new(Mutex::new(Lectura::default()));
         let resultado = ejecutar(
             captura,
             &mut s,
             &ruta,
             &cancelar,
             &pausa,
-            emisor.clone(),
-            t.workspace.clone(),
+            (emisor.clone(), t.workspace.clone()),
+            &lectura,
         );
         match resultado {
             Ok((h, texto)) => {
@@ -713,6 +803,11 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
             }
             Err(m) => {
                 s.fallo = Some(m);
+                if s.hilo.is_none()
+                    && let Ok(l) = lectura.lock()
+                {
+                    s.hilo = l.hilo.clone().filter(|h| hilo_valido(s.agente, h))
+                }
                 s.mensajes.push(String::new())
             }
         }

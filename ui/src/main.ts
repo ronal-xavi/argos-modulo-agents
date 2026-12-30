@@ -1,4 +1,5 @@
 import { ImagenGenerada } from "./imagen";
+import { Markdown, plano } from "./markdown";
 import {
   APP_ID,
   Component,
@@ -12,12 +13,14 @@ import { registrarModulo } from "@argos/ui";
 import { Control, Chat, Agent } from "./control";
 @Component({
   selector: "ag-panel",
-  imports: [ImagenGenerada],
+  imports: [ImagenGenerada, Markdown],
   templateUrl: "./panel.html",
   styleUrl: "./panel.css",
 })
 class Agents extends Control {
   tabs = signal<string[]>([]);
+  plano = plano;
+  danadas = new Set<string>();
 
   actual = computed(() => this.chats().find((s) => s.id === this.seleccion()));
   grupo = computed(() => this.actual()?.padre || this.seleccion());
@@ -183,6 +186,17 @@ class Agents extends Control {
         };
         if (workspace === this.ws()?.id)
           this.vivos.update((v) => ({ ...v, [id]: [...(v[id] || []), paso] }));
+      }),
+      this.api.escuchar("danada", (ev) => {
+        const { workspace, archivo } = ev as {
+          workspace: string;
+          archivo: string;
+        };
+        if (workspace !== this.ws()?.id || this.danadas.has(archivo)) return;
+        this.danadas.add(archivo);
+        this.api.avisos.error(
+          "Una conversación está dañada y no se puede mostrar: " + archivo,
+        );
       }),
       this.api.escuchar("fin", (evento) => {
         const { id, workspace, guardado } = evento as {

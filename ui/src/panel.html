@@ -1,0 +1,177 @@
+<nav aria-label="Conversaciones abiertas">
+  @for(p of principales();track p.id){
+  <div class="tab" [class.active]="grupo()===p.id">
+    <button (click)="abrir(p)" [title]="titulo(p)">
+      <span class="mark" [class.claude]="p.agente==='Claude'"
+        >{{p.agente==='Claude'?'✳':'❯_'}}</span
+      ><strong>{{titulo(p)}}</strong>@if(p.ocupado){<i></i>}</button
+    ><button aria-label="Cerrar pestaña" (click)="cerrar(p.id)">×</button>
+  </div>
+  }
+  <button
+    class="plus"
+    title="Nueva conversación"
+    aria-label="Nueva conversación"
+    (click)="inicio()"
+  >
+    ＋
+  </button>
+</nav>
+@if(error()){
+<div role="alert">
+  {{error()}} <button (click)="cargar()">Reintentar carga</button>
+</div>
+} @if(!ws()){
+<p class="center">Selecciona un workspace para abrir Agents.</p>
+} @else if(cargando()){
+<p class="center">Abriendo conversaciones…</p>
+} @else if(actual();as s){
+<div class="team">
+  @for(p of principales();track p.id){@if(p.id===grupo()){<button
+    [class.chosen]="!s.padre"
+    (click)="abrir(p)"
+  >
+    Orquestador · {{p.agente}}</button
+  >}} @for(h of equipo();track h.id){<button
+    [class.chosen]="s.id===h.id"
+    (click)="abrir(h)"
+    [title]="titulo(h)"
+  >
+    ↳ {{h.agente}} · {{titulo(h).slice(0,22)}} @if(h.ocupado){<i></i>}@else if(h.fallo){!}@else if(h.mensajes.length){✓}</button
+  >} @if(!s.padre && s.mensajes.length){
+  <details>
+    <summary>＋ Delegar</summary>
+    <div class="menu">
+      <button (click)="crear('Codex',s.id)">Codex</button
+      ><button (click)="crear('Claude',s.id)">Claude Code</button>
+    </div>
+  </details>
+  }
+</div>
+<div class="stream">
+  <div class="column">
+    @if(!s.mensajes.length){
+    <div class="intro">
+      <span class="mark" [class.claude]="s.agente==='Claude'"
+        >{{s.agente==='Claude'?'✳':'❯_'}}</span
+      >
+      <h2>{{s.padre?'¿Qué tarea quieres delegar?':'¿En qué trabajamos?'}}</h2>
+      <p>{{ws()?.nombre}} · {{s.agente}} · Solo lectura</p>
+      @if(s.padre){
+      <p>La subtarea recibirá únicamente la instrucción que escribas.</p>
+      } @else{<button
+        class="hint"
+        (click)="notas[s.id]='Revisa la estructura de este workspace y resume los puntos de entrada.'"
+      >
+        Explorar el proyecto ↗</button
+      >}
+    </div>
+    } @for(m of s.mensajes;track $index){ @if($even){
+    <div class="user">{{m}}</div>
+    } @else if(m){
+    <div class="label">
+      <span class="mark" [class.claude]="s.agente==='Claude'"
+        >{{s.agente==='Claude'?'✳':'❯_'}}</span
+      >
+      {{s.agente}}
+    </div>
+    <article>{{m}}</article>
+    } @else{<small>Turno sin respuesta</small>} } @if(s.ocupado){
+    <p><i></i> {{s.agente}} está trabajando…</p>
+    } @if(s.fallo){
+    <p role="alert">{{s.fallo}}</p>
+    <button class="hint" (click)="notas[s.id]=s.mensajes.at(-2)||''">
+      Recuperar instrucción</button
+    >} @if(s.padre&&!s.ocupado&&s.mensajes.at(-1)){<button
+      class="hint"
+      (click)="revisar(s)"
+    >
+      Llevar resultado al borrador del orquestador ↗</button
+    >}
+  </div>
+</div>
+<footer class="column">
+  <div class="composer">
+    <textarea
+      rows="3"
+      aria-label="Instrucción"
+      [placeholder]="'Escribe una instrucción para '+s.agente+'…'"
+      [value]="notas[s.id]||''"
+      (input)="notas[s.id]=$any($event.target).value"
+      (keydown)="tecla($event,s)"
+    ></textarea>
+    <div class="controls">
+      <b>{{s.agente}}</b>
+      <input
+        list="ag-modelos"
+        aria-label="Modelo"
+        placeholder="Modelo de la CLI"
+        [value]="modelos[s.id]??s.modelo"
+        (input)="modelos[s.id]=$any($event.target).value"
+      />
+      <datalist id="ag-modelos">
+        @for(modelo of
+        s.agente==='Claude'?['sonnet','opus','haiku']:['gpt-5.4','gpt-5.3-codex'];track
+        modelo){
+        <option [value]="modelo"></option>
+        }
+      </datalist>
+      <small>Solo lectura</small>
+      @if(s.ocupado){<button
+        class="send"
+        aria-label="Detener"
+        (click)="parar(s)"
+      >
+        ■</button
+      >} @else{<button
+        class="send"
+        aria-label="Enviar"
+        [disabled]="!notas[s.id]?.trim()||pendientes.has(s.id)"
+        (click)="enviar(s)"
+      >
+        ↑</button
+      >}
+    </div>
+  </div>
+  <small
+    >La CLI puede enviar contenido del workspace al proveedor y consumir tu
+    cuota.</small
+  >
+</footer>
+}@else{
+<div class="stream">
+  <div class="column home">
+    <p>{{ws()?.nombre}} / Agents</p>
+    <h2>Conversaciones</h2>
+    <div class="providers">
+      @for(a of ['Codex','Claude'];track a){<button
+        [class.chosen]="proveedor()===a"
+        (click)="proveedor.set($any(a))"
+      >
+        <span class="mark" [class.claude]="a==='Claude'"
+          >{{a==='Claude'?'✳':'❯_'}}</span
+        >{{a==='Claude'?'Claude Code':a}}</button
+      >}
+      <button class="new" (click)="crear(proveedor())">
+        ＋ Nueva conversación
+      </button>
+    </div>
+    <input
+      type="search"
+      aria-label="Buscar conversaciones"
+      placeholder="Buscar en Agents…"
+      [value]="filtro()"
+      (input)="filtro.set($any($event.target).value)"
+    />
+    @for(p of historial();track p.id){<button class="item" (click)="abrir(p)">
+      <strong>{{titulo(p)}}</strong
+      ><small>{{p.ocupado?'En curso':p.modelo||p.agente}}</small></button
+    >} @empty{
+    <p>
+      {{filtro()?'Sin coincidencias.':'Aún no tienes conversaciones con
+      '+proveedor()+' en este workspace.'}}
+    </p>
+    }
+  </div>
+</div>
+}

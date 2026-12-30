@@ -1,0 +1,284 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--win);
+  color: var(--fg);
+  font: 13px/1.55 var(--f-ui);
+  container-type: inline-size;
+  --rule: 1px solid var(--line);
+}
+button,
+input,
+textarea,
+summary {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+button,
+summary {
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover,
+summary:hover,
+.chosen {
+  background: var(--sel);
+  color: var(--accent);
+}
+nav,
+.tab,
+.team,
+.providers,
+.controls,
+.item,
+.label,
+button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+nav,
+.team {
+  border-bottom: var(--rule);
+  min-height: 39px;
+  flex-shrink: 0;
+}
+nav {
+  background: var(--panel);
+  gap: 0;
+  overflow: auto;
+}
+.tab {
+  gap: 0;
+  border-right: var(--rule);
+  min-width: max-content;
+  height: 39px;
+  color: var(--muted);
+}
+.tab.active {
+  background: var(--win);
+  box-shadow: inset 0 2px var(--accent);
+  color: var(--fg);
+}
+.tab strong,
+.item strong {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 165px;
+}
+.tab button {
+  padding: 4px 8px;
+}
+.plus,
+.send {
+  font-size: 19px;
+  line-height: 1;
+}
+.mark {
+  color: var(--accent);
+  font: bold 15px var(--f-mono);
+}
+.claude {
+  color: #ec9664;
+  font-size: 18px;
+}
+.team {
+  padding: 6px 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+details {
+  position: relative;
+}
+summary {
+  list-style: none;
+  color: var(--accent);
+}
+.menu {
+  position: absolute;
+  top: 100%;
+  background: var(--win);
+  padding: 6px;
+  border: var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px #0002;
+  z-index: 1;
+}
+.menu button {
+  width: 100%;
+}
+.stream {
+  min-height: 0;
+  overflow: auto;
+  flex: 1;
+}
+.column {
+  width: min(752px, 92%);
+  margin: auto;
+  padding: 24px 0;
+}
+.home {
+  padding-top: clamp(36px, 9vh, 110px);
+}
+.providers {
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.new,
+.send {
+  margin-left: auto;
+  background: var(--accent);
+  color: var(--on-accent, white);
+  font-weight: 600;
+}
+.new:hover,
+.send:hover {
+  background: var(--accent);
+  color: var(--on-accent, white);
+  filter: brightness(1.1);
+}
+input,
+.hint {
+  border: var(--rule);
+  background: var(--panel);
+}
+input[type="search"] {
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+}
+.item {
+  width: 100%;
+  border-bottom: var(--rule);
+  border-radius: 0;
+  padding: 14px 8px;
+}
+.item strong {
+  max-width: 75%;
+}
+small,
+p {
+  color: var(--muted);
+}
+small {
+  font-size: 11.5px;
+  margin-left: auto;
+}
+h2 {
+  font-size: 23px;
+  letter-spacing: -0.6px;
+  margin: 4px 0;
+}
+.center {
+  margin: auto;
+}
+.intro {
+  text-align: center;
+  padding: 8vh 0 20px;
+}
+.intro .mark {
+  font-size: 30px;
+}
+.hint {
+  margin: 20px auto 0;
+  white-space: normal;
+}
+.user,
+article {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  line-height: 1.7;
+}
+.user {
+  margin: 0 0 24px auto;
+  background: var(--panel);
+  border: var(--rule);
+  border-radius: 12px 12px 2px 12px;
+  padding: 12px 16px;
+  width: fit-content;
+  max-width: 88%;
+}
+.label {
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.label .mark {
+  padding: 6px;
+  background: var(--panel);
+  border-radius: 7px;
+}
+article {
+  margin-bottom: 28px;
+}
+footer.column {
+  padding: 10px 0 12px;
+  text-align: center;
+}
+.composer {
+  background: var(--panel);
+  border: var(--rule);
+  border-radius: 12px;
+  padding: 9px 12px;
+  box-shadow: 0 2px 8px #0001;
+  margin-bottom: 5px;
+}
+.composer:focus-within {
+  border-color: var(--accent);
+}
+textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  outline: 0;
+  max-height: 30vh;
+  min-height: 55px;
+  padding: 5px;
+}
+.controls {
+  font-size: 12px;
+}
+.controls input {
+  min-width: 0;
+  width: 165px;
+  background: var(--win);
+}
+.send {
+  margin-left: 2px;
+  width: 31px;
+  height: 31px;
+  justify-content: center;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--ok, var(--accent));
+  border-radius: 50%;
+}
+[role="alert"] {
+  color: var(--bad);
+  padding: 8px 14px;
+}
+@container (max-width:450px) {
+  .controls small {
+    display: none;
+  }
+  .send {
+    margin-left: auto;
+  }
+  .new {
+    margin-left: 0;
+  }
+}

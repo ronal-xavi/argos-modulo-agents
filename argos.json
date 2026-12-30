@@ -1,0 +1,20 @@
+{
+  "id": "argos.agents",
+  "publisher": "argos",
+  "version": "0.1.0",
+  "api": "^2.1.0",
+  "core": ">=0.3.0 <1.0.0",
+  "title": "Agents",
+  "description": "Conversaciones con Codex y Claude Code, orquestación y revisión de subtareas por workspace.",
+  "icon": "recursos/icono.svg",
+  "ui": { "element": "argos-agents", "entry": "ui/main.js" },
+  "backend": { "kind": "sidecar", "entry": "backend/argos-agents" },
+  "contributes": {
+    "sidebar": [{ "id": "agents", "label": "Agents" }],
+    "commands": [
+      { "id": "argos.agents.nueva", "label": "Agents: Nueva conversación" }
+    ]
+  },
+  "activation": ["onOpen", "onCommand"],
+  "permissions": ["workspace.read", "process.spawn", "network"]
+}

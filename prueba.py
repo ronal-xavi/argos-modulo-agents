@@ -153,6 +153,11 @@ else:
     assert registro.exists()
     rpc('gestionarHistorial',eliminar,write=True)
     assert not registro.exists() and not (carpeta/externo).exists() and all(x['id']!=externo for x in rpc('listar'))
+    # Tras compactar, el registro puede empezar en una subcarpeta del workspace.
+    interno=str(uuid.uuid4());(carpeta/(interno+'.jsonl')).write_text(json.dumps(dict(type='user',sessionId=interno,cwd=tmp+'/demo',message=dict(content='dentro'))))
+    assert any(x['id']==interno for x in rpc('externas',consulta))
+    rpc('gestionarHistorial',dict(eliminar,id=interno,local=False),write=True)
+    assert not (carpeta/(interno+'.jsonl')).exists()
     nuevo=str(uuid.uuid4())
     cli=carpeta/(nuevo+'.jsonl')
     cli.write_text(json.dumps(dict(type='user',sessionId=nuevo,cwd=tmp,message=dict(content='prueba'))))

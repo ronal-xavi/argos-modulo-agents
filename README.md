@@ -1,10 +1,10 @@
-# Agents 0.2.4 para Argos Core
+# Agents 0.3.0 para Argos Core
 
 Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 
 ## Conversaciones
 
-Abre Agents, elige proveedor y crea o reanuda una conversación. El botón + de la barra superior vuelve al historial. Cerrar una pestaña conserva la conversación guardada. Arrastra pestañas para cambiar su orden. En Herramientas → Paneles puedes usar dos o tres conversaciones, en filas o columnas. Monitor muestra el estado de los procesos del sidecar sin compartir sus mensajes.
+Abre Agents, elige proveedor y crea o reanuda una conversación. El botón + de la barra superior vuelve al historial. Cerrar una pestaña conserva la conversación guardada. Las pestañas y subpestañas se arrastran como en Archivos: para ordenarlas, moverlas a otro grupo o dividir la pantalla al soltarlas cerca del borde derecho o inferior. El menú contextual también permite dividir, fijar y cerrar varias. Monitor muestra el estado de los procesos del sidecar sin compartir sus mensajes.
 
 | Capacidad | Codex | Claude Code | Gemini CLI | OpenCode |
 | --- | --- | --- | --- | --- |

@@ -10,26 +10,18 @@ import {
 } from "@angular/core";
 import { registrarModulo } from "@argos/ui";
 
-import { Control, Chat, Agent } from "./control";
+import { NgTemplateOutlet } from "@angular/common";
+import { Chat, Agent } from "./control";
+import { Pestanas } from "./pestanas";
 @Component({
   selector: "ag-panel",
-  imports: [ImagenGenerada, Markdown],
+  imports: [ImagenGenerada, Markdown, NgTemplateOutlet],
   templateUrl: "./panel.html",
   styleUrl: "./panel.css",
 })
-class Agents extends Control {
-  tabs = signal<string[]>([]);
+class Agents extends Pestanas {
   plano = plano;
   danadas = new Set<string>();
-
-  actual = computed(() => this.chats().find((s) => s.id === this.seleccion()));
-  grupo = computed(() => this.actual()?.padre || this.seleccion());
-  principales = computed(() =>
-    this.tabs()
-      .map((id) => this.chats().find((s) => s.id === id)!)
-      .filter(Boolean),
-  );
-  equipo = computed(() => this.chats().filter((s) => s.padre === this.grupo()));
   predeterminado: Partial<Record<Agent, string>> = {};
   nueva() {
     const a = this.proveedor(),
@@ -215,6 +207,7 @@ class Agents extends Control {
     inject(DestroyRef).onDestroy(() => {
       for (const sol of this.solicitudes()) this.decidir(sol.id, false);
       clearInterval(timer);
+      this.soltarTodo();
       this.epoca++;
       this.revision++;
       off.forEach((fn) => fn());
@@ -227,24 +220,12 @@ class Agents extends Control {
     this.reset();
     this.revision++;
     this.chats.set([]);
-    this.tabs.set([]);
-    this.seleccion.set("");
+    this.vaciarPestanas();
     this.notas = {};
     this.modelos = {};
     this.error.set("");
     this.cargando.set(!!this.ws());
     if (this.ws()) void this.refrescar();
-  }
-  clave() {
-    return "argos.agents.tabs." + this.ws()?.id;
-  }
-  guardar() {
-    try {
-      localStorage.setItem(
-        this.clave(),
-        JSON.stringify({ tabs: this.tabs(), id: this.seleccion() }),
-      );
-    } catch {}
   }
   async refrescar(fin?: string) {
     if (fin) this.finales.add(fin);
@@ -277,16 +258,8 @@ class Agents extends Control {
       if (cambio) this.recordar();
       this.chats.set([...nuevos, ...lista]);
       if (this.cargando()) {
-        const estado = JSON.parse(localStorage.getItem(this.clave()) || "{}");
-        this.tabs.set(
-          (estado.tabs || []).filter((id: string) =>
-            lista.some((s) => s.id === id && !s.padre && !s.archivada),
-          ),
-        );
-        const ultima = lista.find((s) => s.id === estado.id);
-        if (ultima && this.tabs().includes(ultima.padre || ultima.id))
-          this.abrir(ultima);
-        else if (!this.externo(this.proveedor()))
+        this.recuperar(lista);
+        if (!this.seleccion() && !this.externo(this.proveedor()))
           void this.historialCli(this.proveedor());
       }
       const terminados = [...this.finales]
@@ -296,7 +269,7 @@ class Agents extends Control {
         this.finales.delete(s.id);
         this.finalizar(s);
       }
-      if (!fin || fin === this.seleccion()) this.bajar();
+      this.bajar(fin);
     } catch (e) {
       if (rev === this.revision) this.fallo(e);
     } finally {
@@ -309,7 +282,7 @@ class Agents extends Control {
     this.menu.set("");
     this.panel.set("");
     this.exteriores();
-    this.seleccion.set("");
+    this.inicioEn.set(this.grupos.vista().actual);
     if (!this.externo(this.proveedor()))
       void this.historialCli(this.proveedor());
     this.filtro.set("");
@@ -319,27 +292,10 @@ class Agents extends Control {
     this.menu.set("");
     this.panel.set("");
     void this.consultar(s.agente);
-    const id = s.padre || s.id;
-    if (!this.tabs().includes(id)) this.tabs.update((t) => [...t, id]);
-    this.seleccion.set(s.id);
+    this.mostrarChat(s);
     this.error.set("");
     this.guardar();
     this.bajar();
-  }
-  cerrar(id: string) {
-    this.panel.set("");
-    this.menu.set("");
-    this.tabs.update((t) => t.filter((k) => k !== id));
-    for (const col of [this.segundo, this.tercero]) {
-      if (
-        col() === id ||
-        this.chats().find((s) => s.id === col())?.padre === id
-      )
-        col.set("");
-    }
-    this.recordar();
-    if (this.grupo() === id) this.seleccion.set(this.tabs().at(-1) || "");
-    this.guardar();
   }
   crear(agente: Agent, padre: string | null = null) {
     const s = {
@@ -356,15 +312,14 @@ class Agents extends Control {
         this.chats().find((c) => c.id === padre)?.opciones?.sub || "";
     this.chats.update((items) => [s, ...items]);
     this.abrir(s);
-    setTimeout(
-      () => this.host.nativeElement.querySelector("textarea")?.focus(),
-      40,
-    );
+    setTimeout(() => this.enfocarTexto(s.id), 40);
     return s;
   }
-  bajar() {
+  bajar(id = this.seleccion()) {
     setTimeout(() => {
-      const el = this.host.nativeElement.querySelector(".stream");
+      const el = this.host.nativeElement.querySelector(
+        `[data-chat="${id}"] .stream`,
+      );
       if (el) el.scrollTop = el.scrollHeight;
     }, 45);
   }
@@ -470,41 +425,6 @@ class Agents extends Control {
     ];
     this.recordar();
   }
-  laterales = computed(() =>
-    [this.segundo(), this.tercero()]
-      .filter((id, i, ids) => id !== this.seleccion() && ids.indexOf(id) === i)
-      .map((id) => this.chats().find((c) => c.id === id))
-      .filter((s): s is Chat => !!s),
-  );
-  arrastrar(e: DragEvent, id: string) {
-    e.dataTransfer?.setData("application/x-argos-agent", id);
-  }
-  soltar(e: DragEvent, destino: string, n = 0) {
-    const id = e.dataTransfer?.getData("application/x-argos-agent");
-    if (!id || id === destino || !this.tabs().includes(id)) return;
-    e.preventDefault();
-    if (n) {
-      this.dividir(id, n);
-      return;
-    }
-    const ids = this.tabs().filter((k) => k !== id);
-    ids.splice(this.tabs().indexOf(destino), 0, id);
-    this.tabs.set(ids);
-    this.guardar();
-  }
-  split() {
-    if (this.laterales().length) {
-      this.dividir("", 2);
-      this.dividir("", 3);
-    } else {
-      const otro = this.principales().find((p) => p.id !== this.grupo());
-      if (otro) this.dividir(otro.id, 2);
-    }
-  }
-  dividir(id: string, n: number) {
-    (n === 2 ? this.segundo : this.tercero).set(id);
-    this.recordar();
-  }
   estaArchivada(id: string) {
     return this.chats().some((s) => s.id === id && s.archivada);
   }
@@ -574,6 +494,8 @@ class Agents extends Control {
       });
       if (e !== this.epoca) return;
       if (local) {
+        for (const h of this.chats().filter((c) => c.padre === id))
+          this.cerrar(h.id);
         this.cerrar(id);
         if (agente === "Claude") {
           for (const chat of this.chats().filter(

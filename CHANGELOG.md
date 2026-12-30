@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.3.0
+
+- Las pestañas funcionan como en Archivos: se arrastran para reordenarlas, llevarlas a otro grupo o dividir la pantalla al soltarlas cerca del borde derecho o inferior. Cada grupo tiene su conversación y su editor completos, y los separadores cambian el tamaño.
+- Las subpestañas se arrastran igual. Fuera de su barra se abren como pestaña propia y vuelven al orquestador al devolverlas o cerrarlas.
+- Menú contextual en las pestañas (cerrar varias, fijar, dividir, renombrar) y atajos ⌘W, ⌘⇧T y ⌃Tab. Los grupos se recuerdan por workspace.
+- Se retiran el botón Dividir vista y el panel Paneles.
+- La lupa del buscador queda centrada.
+- Vuelven a aparecer, y se pueden importar y eliminar, las sesiones de Claude Code cuyo registro empieza en una subcarpeta del workspace.
+
 ## 0.2.4
 
 - Las respuestas de los agentes se muestran con formato: títulos, listas, tablas, citas, enlaces y bloques de código con «Copiar». Pulsar un enlace lo copia.

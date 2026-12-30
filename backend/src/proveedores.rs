@@ -319,7 +319,7 @@ pub fn externas(c: &Contexto, p: Consulta) -> Result<Value, Error> {
                         // La sesión pertenece a la carpeta donde empezó, aunque después
                         // Claude trabaje en otras.
                         if !propia && matches!(v["type"].as_str(), Some("user" | "assistant")) {
-                            if v["cwd"].as_str() != dir.to_str() {
+                            if !dentro(&v["cwd"], &dir) {
                                 break;
                             }
                             propia = true;
@@ -387,6 +387,10 @@ pub fn importar(c: &Contexto, p: Consulta) -> Result<String, Error> {
     }
     Ok(id)
 }
+/// La carpeta del registro es la del workspace o está dentro de ella.
+fn dentro(cwd: &Value, dir: &Path) -> bool {
+    cwd.as_str().is_some_and(|c| Path::new(c).starts_with(dir))
+}
 fn proyecto_claude(dir: &Path) -> Result<PathBuf, Error> {
     let clave = dir
         .to_string_lossy()
@@ -432,7 +436,7 @@ fn eliminar_claude(dir: &Path, hilo: &str) -> Result<(), Error> {
             .map_err(|_| error("Registro incompleto de Claude"))?;
         if matches!(v["type"].as_str(), Some("user" | "assistant")) {
             // Basta con la carpeta de inicio: durante la sesión Claude puede cambiar a otras.
-            if v["sessionId"] != hilo || (!coincide && v["cwd"].as_str() != dir.to_str()) {
+            if v["sessionId"] != hilo || (!coincide && !dentro(&v["cwd"], dir)) {
                 return Err(error("El historial incluye otra sesión o carpeta"));
             }
             coincide = true;

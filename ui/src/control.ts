@@ -1,4 +1,4 @@
-import { inject, signal, ElementRef } from "@angular/core";
+import { inject, signal, ElementRef, Signal } from "@angular/core";
 import { ARGOS, ErrorArgos } from "@argos/ui";
 export type Agent = "Codex" | "Claude" | "Gemini" | "OpenCode";
 export interface Opciones {
@@ -83,7 +83,7 @@ export abstract class Control {
   host = inject(ElementRef<HTMLElement>);
   ws = signal(this.api.workspace.actual());
   chats = signal<Chat[]>([]);
-  seleccion = signal("");
+  abstract readonly seleccion: Signal<string>;
   imagenes = signal<Record<string, string>>({});
   editor = signal<{
     nombre: string;
@@ -207,8 +207,6 @@ export abstract class Control {
   menu = signal("");
   error = signal("");
   avisos = signal<string[]>([]);
-  segundo = signal("");
-  tercero = signal("");
   nombres: Record<string, string> = {};
   prompts: Plantilla[] = [];
   alertas = true;
@@ -218,7 +216,6 @@ export abstract class Control {
   monitor = signal<{ workspace: string; agente: Agent; segundos: number }[]>(
     [],
   );
-  filas = signal(false);
   async actualizarMonitor() {
     const e = this.epoca;
     try {
@@ -251,7 +248,6 @@ export abstract class Control {
     Skills: "codigo",
     MCP: "pipe",
     Avisos: "bell",
-    Paneles: "split",
   };
   herramientas = Object.keys(this.tools);
   otros = ["Monitor", "Agentes", "Equipo", "Permisos"];
@@ -318,7 +314,6 @@ export abstract class Control {
     "MCP",
     "Uso",
     "Avisos",
-    "Paneles",
     "Equipo",
     "Permisos",
   ];
@@ -416,13 +411,10 @@ export abstract class Control {
         this.config(),
         JSON.stringify({
           aprobados: this.aprobados,
-          filas: this.filas(),
           roles: this.roles,
           prompts: this.prompts,
           nombres: this.nombres,
           alertas: this.alertas,
-          segundo: this.segundo(),
-          tercero: this.tercero(),
         }),
       );
     } catch {
@@ -456,13 +448,10 @@ export abstract class Control {
       cfg = JSON.parse(localStorage.getItem(this.config()) || "{}");
     } catch {}
     this.aprobados = cfg?.aprobados || {};
-    this.filas.set(!!cfg?.filas);
     this.roles = cfg?.roles || [];
     this.prompts = cfg?.prompts || [];
     this.nombres = cfg?.nombres || {};
     this.alertas = cfg?.alertas ?? true;
-    this.segundo.set(cfg?.segundo || "");
-    this.tercero.set(cfg?.tercero || "");
     if (this.ws()) {
       void this.consultar("Codex");
       void this.leerRecursos();
@@ -653,7 +642,12 @@ export abstract class Control {
       .filter(Boolean)
       .join("\n");
     this.menu.set("");
-    this.host.nativeElement.querySelector("textarea")?.focus();
+    this.enfocarTexto(s.id);
+  }
+  enfocarTexto(id: string) {
+    this.host.nativeElement
+      .querySelector(`[data-chat="${id}"] textarea`)
+      ?.focus();
   }
   async adjuntar(s: Chat, f: FileList | null) {
     const e = this.epoca;

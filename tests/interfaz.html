@@ -225,7 +225,7 @@
       await click(".send");
       await button("Permitir una vez");
       if (chats[0].mensajes.length !== total + 2) throw Error("Autorización");
-      const tab = ".ag-tab.chosen button:first-child";
+      const tab = ".ag-bar .ag-tab[aria-selected=true]";
       async function editar(nombre, key) {
         q(tab).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
         await wait();
@@ -275,6 +275,127 @@
       await click(".dropdown button:nth-of-type(4)");
       await click(".hist-accion");
       if (q(".hist-fila")) throw Error("Eliminar Claude");
+      // Pestañas y subpestañas: arrastrar, dividir, mover, devolver y cerrar.
+      const chat = (id, padre = null) => ({
+        id,
+        padre,
+        agente: padre ? "Claude" : "Codex",
+        modelo: "",
+        mensajes: ["Tarea " + id, "Listo " + id],
+      });
+      chats = [chat("a"), chat("b"), chat("h1", "a"), chat("h2", "a")];
+      localStorage.setItem(
+        "argos.agents.tabs.demo",
+        JSON.stringify({ tabs: ["a", "b", "borrada"], id: "a" }),
+      );
+      el.remove();
+      const montar = async () => {
+        document.querySelector("argos-agents")?.remove();
+        const n = document.createElement("argos-agents");
+        n.argos = el.argos;
+        document.body.append(n);
+        await wait();
+        await wait();
+      };
+      await montar();
+      const pest = (id) => q(`.ag-tab[data-tab="${id}"]`);
+      const ids = (s) =>
+        [...document.querySelectorAll(s)].map((t) => t.dataset.tab).join();
+      const grupos = () =>
+        [...document.querySelectorAll("[data-grupo]")].map((g) =>
+          [...g.querySelectorAll(".ag-bar [data-tab]")]
+            .map((t) => t.dataset.tab)
+            .join(),
+        );
+      const igual = (x, y, m) => {
+        if (JSON.stringify(x) !== JSON.stringify(y))
+          throw Error(m + ": " + JSON.stringify(x));
+      };
+      let ultimoTexto = "";
+      async function arrastrar(id, x, y, soltar = true) {
+        const o = pest(id).getBoundingClientRect();
+        const ev = (t, n, cx, cy) =>
+          n.dispatchEvent(
+            new PointerEvent(t, {
+              bubbles: true,
+              cancelable: true,
+              isPrimary: true,
+              pointerId: 7,
+              clientX: cx,
+              clientY: cy,
+            }),
+          );
+        ev("pointerdown", pest(id), o.left + 9, o.top + 9);
+        ev("pointermove", document, o.left + 40, o.top + 20);
+        ev("pointermove", document, x, y);
+        await wait();
+        if (!q(".fantasma")) throw Error("Sin fantasma");
+        ultimoTexto = q(".zona")?.textContent.trim() || "";
+        if (soltar) ev("pointerup", document, x, y);
+        else
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+          );
+        await wait();
+        if (q(".fantasma")) throw Error("Fantasma pendiente");
+      }
+      const caja = (s) => q(s).getBoundingClientRect();
+      igual(grupos(), ["a,b"], "Recuperar formato anterior");
+      await arrastrar("b", caja('[data-tab="a"]').left + 3, 15);
+      igual(grupos(), ["b,a"], "Reordenar");
+      let c = caja("[data-grupo]");
+      await arrastrar("b", c.right - 40, c.top + c.height / 2, false);
+      igual(ultimoTexto, "Soltar para dividir a la derecha", "Zona");
+      igual(grupos(), ["b,a"], "Escape cancela");
+      await arrastrar("b", c.right - 40, c.top + c.height / 2);
+      igual(grupos(), ["a", "b"], "Dividir a la derecha");
+      igual(
+        [...document.querySelectorAll("[data-chat]")].map((x) => x.dataset.chat),
+        ["a", "b"],
+        "Una conversación por grupo",
+      );
+      if (document.querySelectorAll(".composer textarea").length !== 2)
+        throw Error("Cada grupo necesita su editor");
+      if (document.querySelectorAll(".tools-open").length !== 1)
+        throw Error("Herramientas repetidas");
+      let s2 = caja('.ag-subtab[data-tab="h1"]');
+      await arrastrar("h2", s2.left + 3, s2.top + 9);
+      igual(ids(".ag-subtab"), "h2,h1", "Reordenar subpestañas");
+      c = caja("[data-grupo]");
+      await arrastrar("h1", c.left + c.width / 2, c.bottom - 30);
+      igual(ultimoTexto, "Soltar para dividir hacia abajo", "Zona inferior");
+      igual(grupos(), ["a", "h1", "b"], "Subpestaña a grupo propio");
+      await montar();
+      igual(grupos(), ["a", "h1", "b"], "Recordar los grupos");
+      igual(ids(".ag-subtab"), "h2,h1", "Recordar subpestañas");
+      s2 = caja(".ag-subrow");
+      await arrastrar("h1", s2.right - 90, s2.top + 9);
+      igual(grupos(), ["a", "b"], "Devolver al orquestador");
+      c = [...document.querySelectorAll("[data-grupo]")][1].getBoundingClientRect();
+      await arrastrar("a", c.left + 60, c.top + 200);
+      igual(grupos(), ["b,a"], "Un grupo vacío desaparece");
+      pest("a").dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+      );
+      await wait();
+      const opcion = async (t) => {
+        [...document.querySelectorAll(".ag-menu-tab button")]
+          .find((b) => b.textContent.includes(t))
+          .click();
+        await wait();
+      };
+      await opcion("Dividir abajo");
+      igual(grupos(), ["b", "a"], "Dividir desde el menú");
+      pest("a").dispatchEvent(
+        new KeyboardEvent("keydown", {
+          code: "KeyW",
+          key: "w",
+          metaKey: true,
+          bubbles: true,
+        }),
+      );
+      await wait();
+      igual(grupos(), ["b"], "Cerrar con el teclado");
       document.body.insertAdjacentHTML(
         "beforeend",
         "<strong>QA " + "OK</strong>",

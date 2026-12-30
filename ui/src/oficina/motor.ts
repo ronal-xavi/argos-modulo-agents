@@ -793,7 +793,13 @@ export class Motor {
       c.fill();
     }
     for (const x of cosas) x.ver();
+    // La nieve y el confeti caen solo dentro del edificio.
+    c.beginPath();
+    c.rect(15, 33, 1507, 911);
+    c.save();
+    c.clip();
     caer(pincel, tema, fijo);
+    c.restore();
   }
   /** Busca un hueco para cada etiqueta sin tapar personajes ni rótulos. */
   private colocar() {

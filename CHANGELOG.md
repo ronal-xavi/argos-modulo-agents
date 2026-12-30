@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.6.1
+
+- La Oficina queda centrada al cambiar el ancho de los paneles.
+- Alrededor del edificio se ve el fondo del tema de Argos, claro u oscuro.
+
 ## 0.6.0
 
 - Equipo permite cerrar y reabrir subpestañas, detener tareas, archivar, restaurar y eliminar la copia local de una subtarea.

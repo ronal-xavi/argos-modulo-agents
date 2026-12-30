@@ -84,36 +84,45 @@
   font: 0.92em var(--f-mono);
 }
 .ag-md .md-codigo {
+  position: relative;
   margin: 10px 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
   background: var(--panel);
 }
-.ag-md .md-codigo > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 6px 0 12px;
-  border-bottom: 1px solid var(--line);
+.ag-md .md-lenguaje {
+  display: block;
+  padding: 9px 46px 0 14px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.85em;
 }
 .ag-md .md-codigo button {
-  height: 22px;
-  padding: 0 7px;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: 0;
-  border-radius: 5px;
-  background: none;
+  border-radius: 6px;
+  background: var(--panel);
   color: var(--muted);
-  font: inherit;
   cursor: pointer;
 }
 .ag-md .md-codigo button:hover,
 .ag-md .md-codigo button:focus-visible {
   background: var(--sel);
-  color: var(--accent);
+  color: var(--fg);
+}
+.ag-md .md-codigo svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
 }
 .ag-md pre {
   margin: 0;
@@ -155,5 +164,124 @@
   font-weight: 650;
 }
 .ag-md blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* Colores del código, con tema claro y oscuro. */
+.ag-md {
+  --c-clave: #b4304a;
+  --c-texto: #3b7a1f;
+  --c-palabra: #7a3fc2;
+  --c-numero: #ad5208;
+  --c-titulo: #1d5fc0;
+  --c-nota: #77757e;
+}
+[data-theme="dark"] .ag-md {
+  --c-clave: #f47c8a;
+  --c-texto: #98e06c;
+  --c-palabra: #c58af9;
+  --c-numero: #f5a97f;
+  --c-titulo: #7cb7ff;
+  --c-nota: #8d8d8d;
+}
+.ag-md :is(.hljs-attr, .hljs-attribute, .hljs-name, .hljs-variable, .hljs-selector-tag, .hljs-deletion) {
+  color: var(--c-clave);
+}
+.ag-md :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-code) {
+  color: var(--c-texto);
+}
+.ag-md :is(.hljs-keyword, .hljs-operator, .hljs-meta, .hljs-bullet, .hljs-selector-class) {
+  color: var(--c-palabra);
+}
+.ag-md :is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-type, .hljs-built_in) {
+  color: var(--c-numero);
+}
+.ag-md :is(.hljs-title, .hljs-section, .hljs-link) {
+  color: var(--c-titulo);
+}
+.ag-md :is(.hljs-comment, .hljs-quote) {
+  color: var(--c-nota);
+}
+
+/* Estilo de lectura «Claude»: ajuste «lectura» del módulo. */
+.ag-chat.claude .ag-md {
+  font-size: calc(16px * var(--letra, 1));
+  line-height: 1.45;
+}
+.ag-chat.claude .ag-md > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+  max-width: 742px;
+}
+.ag-chat.claude .ag-md :is(p, ul, ol, blockquote) {
+  margin-bottom: 14px;
+}
+.ag-chat.claude .ag-md li > :is(p, ul, ol) {
+  margin: 4px 0;
+}
+.ag-chat.claude .ag-md li {
+  margin: 5px 0;
+}
+.ag-chat.claude .ag-md :is(h1, h2, h3, h4, h5, h6) {
+  margin: 24px 0 8px;
+  font-weight: 600;
+}
+.ag-chat.claude .ag-md > :first-child {
+  margin-top: 0;
+}
+.ag-chat.claude .ag-md h1 {
+  font-size: 1.3em;
+}
+.ag-chat.claude .ag-md h2 {
+  font-size: 1.12em;
+}
+.ag-chat.claude .ag-md :is(h3, h4, h5, h6) {
+  font-size: 1em;
+}
+.ag-chat.claude .ag-md :is(strong, th) {
+  font-weight: 600;
+}
+.ag-chat.claude .ag-md :not(pre) > code {
+  padding: 1px 4px;
+  background: var(--raised);
+  font-size: 0.92em;
+}
+.ag-chat.claude .ag-md .md-tabla {
+  margin: 14px 0 22px;
+}
+.ag-chat.claude .ag-md table {
+  width: 100%;
+}
+.ag-chat.claude .ag-md :is(th, td) {
+  padding: 8px 24px 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+}
+.ag-chat.claude .ag-md tbody tr:last-child td {
+  border-bottom: 0;
+}
+.ag-chat.claude .ag-md .md-codigo {
+  margin: 8px 0 22px;
+  border-radius: 12px;
+}
+.ag-chat.claude .ag-md .md-codigo button {
+  top: 12px;
+  right: 10px;
+}
+.ag-chat.claude .ag-md .md-lenguaje {
+  padding: 15px 50px 0 16px;
+}
+.ag-chat.claude .ag-md pre {
+  padding: 15px 16px;
+}
+.ag-chat.claude .ag-md pre code {
+  font-size: 0.94em;
+  line-height: 25px;
+  line-height: calc(25px * var(--letra, 1));
+}
+/* Estilo «Argos»: el tamaño también se puede cambiar. */
+.ag-chat:not(.claude) .ag-md {
+  font-size: calc(13px * var(--letra, 1));
+}
+.ag-chat .ag-md > :last-child {
   margin-bottom: 0;
 }

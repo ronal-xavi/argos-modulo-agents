@@ -22,6 +22,12 @@ import { Pestanas } from "./pestanas";
 class Agents extends Pestanas {
   plano = plano;
   danadas = new Set<string>();
+  /** Aspecto de las conversaciones. Se cambia en Configuración → Agents. */
+  lectura = signal(this.api.ajustes.leer<string>("lectura") ?? "Claude");
+  tamano = signal(this.api.ajustes.leer<string>("letra") ?? "Normal");
+  letra = computed(
+    () => ({ Pequeña: 0.875, Grande: 1.125 })[this.tamano()] ?? 1,
+  );
   predeterminado: Partial<Record<Agent, string>> = {};
   nueva() {
     const a = this.proveedor(),
@@ -156,6 +162,12 @@ class Agents extends Pestanas {
     super();
 
     const off = [
+      this.api.ajustes.alCambiar("lectura", (v) =>
+        this.lectura.set(String(v ?? "Claude")),
+      ),
+      this.api.ajustes.alCambiar("letra", (v) =>
+        this.tamano.set(String(v ?? "Normal")),
+      ),
       this.api.workspace.alCambiar((ws) => {
         this.ws.set(ws);
         this.cargar();

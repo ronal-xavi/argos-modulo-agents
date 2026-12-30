@@ -1,7 +1,7 @@
 {
   "id": "argos.agents",
   "publisher": "argos",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": "^2.1.0",
   "core": ">=0.3.0 <1.0.0",
   "title": "Agents",
@@ -13,6 +13,10 @@
     "sidebar": [{ "id": "agents", "label": "Agents" }],
     "commands": [
       { "id": "argos.agents.nueva", "label": "Agents: Nueva conversación" }
+    ],
+    "settings": [
+      { "id": "lectura", "label": "Estilo de las conversaciones", "type": "enum", "options": ["Claude", "Argos"], "default": "Claude" },
+      { "id": "letra", "label": "Tamaño de letra", "type": "enum", "options": ["Pequeña", "Normal", "Grande"], "default": "Normal" }
     ]
   },
   "activation": ["onOpen", "onCommand"],

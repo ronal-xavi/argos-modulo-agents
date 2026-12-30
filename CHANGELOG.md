@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.4.0
+
+- Nuevo estilo de lectura «Claude», activo de fábrica: letra del sistema más grande, columna de 800 px, tablas con líneas horizontales, fondo neutro claro u oscuro y bloques de código coloreados con su botón de copiar. El acento sigue siendo el de Argos.
+- En Configuración → Agents puedes volver al estilo Argos y elegir letra pequeña, normal o grande.
+- La actividad de cada turno aparece encima de la respuesta y se despliega al pulsarla.
+
 ## 0.3.0
 
 - Las pestañas funcionan como en Archivos: se arrastran para reordenarlas, llevarlas a otro grupo o dividir la pantalla al soltarlas cerca del borde derecho o inferior. Cada grupo tiene su conversación y su editor completos, y los separadores cambian el tamaño.

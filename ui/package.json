@@ -13,6 +13,7 @@
     "@angular/platform-browser": "^22.0.0",
     "@argos/ui": "https://github.com/ronal-xavi/argos-sdk/releases/download/v2.1.0/argos-ui-2.1.0.tgz",
     "dompurify": "^3.5.2",
+    "highlight.js": "^11.13.0",
     "marked": "^18.4.5",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"

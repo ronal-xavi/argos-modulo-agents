@@ -716,7 +716,12 @@
       }
     </div>
     @if (chatDe(n.grupo); as s) {
-    <section class="pane ag-pane ag-chat" [attr.data-chat]="s.id">
+    <section
+      class="pane ag-pane ag-chat"
+      [class.claude]="lectura() !== 'Argos'"
+      [style.--letra]="letra()"
+      [attr.data-chat]="s.id"
+    >
       <ng-container
         *ngTemplateOutlet="
           conversacion;
@@ -897,7 +902,18 @@
           </div>
           } @for (m of s.mensajes; track $index) { @if ($even) {
           <div class="ag-user">{{ m }}</div>
-          } @else if (m) {
+          } @else { @if ($last && s.actividad?.length) {
+          <details class="ag-pasos">
+            <summary>
+              Actividad · {{ s.actividad?.length }}
+              {{ s.actividad?.length === 1 ? "operación" : "operaciones" }}
+              <svg aria-hidden="true"><use href="#aa-chevR" /></svg>
+            </summary>
+            @for (p of s.actividad; track $index) {
+            <div>{{ p }}</div>
+            }
+          </details>
+          } @if (m) {
           <div class="ag-row ag-author">
             <span [class]="'ag-logo ' + s.agente.toLowerCase()"
               ><svg aria-hidden="true">
@@ -908,7 +924,7 @@
           <ag-md [texto]="m" />
           } @else {
           <small>Turno sin respuesta</small>
-          } @for (archivo of s.imagenes?.[$index]; track archivo) {
+          } } @for (archivo of s.imagenes?.[$index]; track archivo) {
           <ag-imagen [idChat]="s.id" [nombre]="archivo" />
           } } @if (s.imagenes?.['galeria']; as anteriores) {
           <small>Imágenes de la conversación</small>
@@ -964,17 +980,6 @@
             </div>
             } }
           </div>
-          } @if (s.actividad?.length) {
-          <details>
-            <summary>
-              <svg aria-hidden="true"><use href="#aa-chevR" /></svg
-              ><svg aria-hidden="true"><use href="#aa-term" /></svg>
-              Actividad · {{ s.actividad?.length }} operaciones
-            </summary>
-            @for (p of s.actividad; track $index) {
-            <div>{{ p }}</div>
-            }
-          </details>
           } @if (s.ocupado) { @if (avances()[s.id]) {
           <ag-md [texto]="avances()[s.id]" />
           }

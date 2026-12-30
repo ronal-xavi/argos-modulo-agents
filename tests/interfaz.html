@@ -27,13 +27,22 @@
       q = (s) => document.querySelector(s);
     (async () => {
       await customElements.whenDefined("argos-agents");
-      let eventos = {},
+      let ajustes = {},
+        oyentes = {},
+        eventos = {},
         chats = [],
         el = document.createElement("argos-agents");
       el.argos = {
         workspace: {
           actual: () => ({ id: "demo", nombre: "Workspace" }),
           alCambiar: () => () => {},
+        },
+        ajustes: {
+          leer: (k) => ajustes[k],
+          alCambiar: (k, fn) => {
+            oyentes[k] = fn;
+            return () => {};
+          },
         },
         comandos: { manejar: () => () => {} },
         avisos: { confirmar: async () => true, info: () => {} },
@@ -200,6 +209,19 @@
         !md.querySelector("[data-copiar]")
       )
         throw Error("Markdown sin formato");
+      if (!md.querySelector(".hljs-keyword")) throw Error("Código sin color");
+      const letra = () => getComputedStyle(md).fontSize;
+      if (letra() !== "16px") throw Error("Estilo Claude " + letra());
+      oyentes.letra("Grande");
+      await wait();
+      if (letra() !== "18px") throw Error("Letra grande " + letra());
+      oyentes.letra("Normal");
+      oyentes.lectura("Argos");
+      await wait();
+      if (letra() !== "13px" || q(".ag-chat.claude"))
+        throw Error("Estilo Argos " + letra());
+      oyentes.lectura("Claude");
+      await wait();
       if (
         md.querySelector("img, [onerror]") ||
         md.innerHTML.includes('href="javascript')

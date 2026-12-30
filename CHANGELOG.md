@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.5.1
+
+- En la Oficina, el chat se abre pegado a la derecha y su ancho se cambia arrastrando el borde. Solo flota en ventanas muy estrechas.
+- Las pestañas y las herramientas siguen a la vista con la Oficina abierta. Su botón la abre y la cierra.
+- El selector de tema usa el estilo de Argos en vez del menú del sistema.
+
 ## 0.5.0
 
 - Las subpestañas ya no salen a la barra principal: se ordenan, se agrupan y dividen la pantalla solo dentro de la pestaña de su orquestador. Las que estaban fuera vuelven a su sitio.

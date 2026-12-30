@@ -19,23 +19,15 @@
       }</svg
     ><span>{{ reunion() ? "Terminar reunión" : "Convocar reunión" }}</span>
   </button>
-  <label title="Viste al equipo y decora la oficina"
-    ><span>Tema</span>
-    <select aria-label="Tema de la oficina" (change)="cambiarTema($any($event.target).value)">
-      <option value="auto" [selected]="tema() === 'auto'">Según la fecha</option>
-      @for (t of temas; track t[0]) {
-      <option [value]="t[0]" [selected]="tema() === t[0]">{{ t[1] }}</option>
-      }
-    </select>
-  </label>
+  <div class="of-tema" title="Viste al equipo y decora la oficina">
+    <span>Tema</span>
+    <ag-selector etiqueta="Tema de la oficina" [opciones]="temas" [valor]="tema()" (elegido)="cambiarTema($event)" />
+  </div>
   <label title="Quien no tiene trabajo pasea y comenta cosas">
     <input type="checkbox" role="switch" [checked]="paseos()" (change)="cambiarPaseos($any($event.target).checked)" /><span
-      >Paseos</span
+      >Simular actividad</span
     >
   </label>
-  <button type="button" class="of-volver" title="Volver a las conversaciones" (click)="panel().verOficina(false)">
-    <svg aria-hidden="true"><use href="#aa-ag-chats" /></svg><span>Conversaciones</span>
-  </button>
 </div>
 <div
   #marco

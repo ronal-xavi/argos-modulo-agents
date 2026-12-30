@@ -164,7 +164,7 @@
   } @else {
   <div class="body ag-body">
     <div class="ag-editor">
-      <div class="ag-lienzo" [attr.inert]="oficina() ? '' : null">
+      <div class="ag-lienzo" [class.en-oficina]="oficina()">
         <ng-container
           *ngTemplateOutlet="
             rama;
@@ -719,7 +719,8 @@
     <button
       class="ag-quick"
       title="Ver al equipo en la oficina"
-      (click)="verOficina(true)"
+      [attr.aria-pressed]="oficina()"
+      (click)="verOficina(!oficina())"
     >
       <svg aria-hidden="true"><use href="#aa-ag-oficina" /></svg
       ><span>Oficina</span>

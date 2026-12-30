@@ -478,7 +478,11 @@
       await montar();
       await pulsar(".ag-quick", "Oficina");
       igual(equipo(), "Tarea a,Tarea h1,Tarea h2", "Equipo de la oficina");
-      igual(q(".ag-lienzo").inert, true, "Conversaciones inertes");
+      igual(
+        getComputedStyle(q("[data-interior]")).visibility,
+        "hidden",
+        "Conversaciones ocultas",
+      );
       q("[data-grupo]").dispatchEvent(
         new KeyboardEvent("keydown", {
           code: "KeyW",
@@ -492,6 +496,25 @@
       await pulsar(".of-agente", "Tarea h1");
       if (!q(".of-chat ag-md")?.textContent.includes("Listo h1"))
         throw Error("Chat de la oficina");
+      if (!q(".of-chat.fija")) throw Error("Chat pegado a la derecha");
+      const asa = q('.of-asa[aria-label="Ancho del chat"]');
+      const antes = +asa.getAttribute("aria-valuenow");
+      asa.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+      );
+      await wait();
+      igual(
+        +asa.getAttribute("aria-valuenow"),
+        antes + 20,
+        "Chat redimensionable",
+      );
+      await pulsar("ag-selector button", "Según la fecha");
+      await pulsar("ag-selector [role=option]", "Halloween");
+      igual(
+        q("ag-selector button").textContent.trim(),
+        "Halloween",
+        "Tema elegido",
+      );
       await pulsar(".of-aviso button", "Aprobar informe");
       await pulsar(".of-chat header button", "Cerrar");
       await pausa();
@@ -536,7 +559,7 @@
       );
       await pulsar(".of-agente", "Tarea h2");
       await pulsar(".of-chat header button", "Abrir la conversación");
-      if (q("ag-oficina") || q(".ag-lienzo").inert)
+      if (q("ag-oficina") || q(".en-oficina"))
         throw Error("Volver a las conversaciones");
       igual(q("[data-chat]").dataset.chat, "h2", "Conversación completa");
       document.body.insertAdjacentHTML(

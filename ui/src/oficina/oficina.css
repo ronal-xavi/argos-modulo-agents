@@ -1,7 +1,8 @@
 /* Oficina: vista en pixel art del equipo de agentes. Sin encapsular: todo cuelga de ag-oficina. */
 ag-oficina {
   position: absolute;
-  inset: 0;
+  /* Debajo de la barra de pestañas. */
+  inset: 38px 0 0;
   z-index: 3;
   container-type: inline-size;
   display: flex;
@@ -98,7 +99,8 @@ ag-oficina {
     font-size: 12px;
     color: var(--muted);
     white-space: nowrap;
-    overflow: hidden;
+    position: relative;
+    z-index: 6;
   }
   .of-hueco {
     flex: 1;
@@ -108,6 +110,7 @@ ag-oficina {
     font-weight: 600;
   }
   .of-barra label,
+  .of-tema,
   .of-resumen,
   .of-resumen > span {
     display: flex;
@@ -116,14 +119,6 @@ ag-oficina {
   }
   .of-resumen {
     gap: 14px;
-  }
-  .of-barra select {
-    height: 28px;
-    padding: 0 6px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--panel);
-    color: var(--fg);
   }
   .of-barra input {
     accent-color: var(--accent);
@@ -636,7 +631,7 @@ ag-oficina {
   }
 }
 @container (max-width: 1050px) {
-  ag-oficina .of-barra :is(.of-reunir, .of-volver, label) > span {
+  ag-oficina .of-barra :is(.of-reunir, .of-tema, label) > span {
     display: none;
   }
 }

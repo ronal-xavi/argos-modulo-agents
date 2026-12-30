@@ -1331,6 +1331,21 @@ button.primary {
 .ag-lienzo {
   display: contents;
 }
+/* Con la oficina abierta solo queda a la vista la barra de pestañas. */
+.en-oficina [data-grupo] {
+  position: relative;
+  z-index: 4;
+  background: none;
+  pointer-events: none;
+}
+.en-oficina [data-grupo] > .ag-bar {
+  pointer-events: auto;
+}
+.en-oficina [data-grupo] > :not(.ag-bar),
+.en-oficina .separador,
+.en-oficina .ag-division.vertical > :last-child {
+  visibility: hidden;
+}
 .ag-root > .ag-body {
   position: relative;
   align-items: stretch;

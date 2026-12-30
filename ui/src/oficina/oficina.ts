@@ -29,6 +29,7 @@ import fondo from "./fondo.webp";
 import { alguna } from "./frases";
 import { Fila, Motor, Persona } from "./motor";
 import { guardarPreferencias, leerPreferencias } from "./preferencias";
+import { Selector } from "./selector";
 import { temaDelDia, temas, trajes } from "./trajes";
 
 type Lado = "equipo" | "lado";
@@ -36,7 +37,7 @@ type Lado = "equipo" | "lado";
 const PROPORCION = 1.574;
 const MINIMOS: Record<Lado, number> = { equipo: 180, lado: 260 };
 /** Ancho que siempre conserva la escena. */
-const ESCENA = 360;
+const ESCENA = 340;
 const PAGINA = 12;
 /** Más gente no cabe ni se distingue. */
 const AFORO = 24;
@@ -44,7 +45,7 @@ const AFORO = 24;
 /** El equipo de agentes en una oficina de pixel art, con un chat ligero para cada uno. */
 @Component({
   selector: "ag-oficina",
-  imports: [ImagenGenerada, Markdown],
+  imports: [ImagenGenerada, Markdown, Selector],
   templateUrl: "./oficina.html",
   styleUrl: "./oficina.css",
   // El motor crea etiquetas y globos sin los atributos de Angular. Todo cuelga de ag-oficina.
@@ -56,7 +57,10 @@ export class Oficina {
   readonly tintas = STATUS_INK;
   readonly salas = ROOM_INK;
   readonly pixeles = iconPixels;
-  readonly temas = Object.entries(temas).map(([id, t]) => [id, t.nombre]);
+  readonly temas = [
+    ["auto", "Según la fecha"],
+    ...Object.entries(temas).map(([id, t]) => [id, t.nombre]),
+  ];
   readonly armario = [
     ["", "Según el tema"],
     ["ninguno", "Sin traje"],
@@ -134,24 +138,29 @@ export class Oficina {
     const { ancho, alto } = this.medida();
     const suyo = this.anchos();
     const sobra = ancho - alto * PROPORCION;
-    const cabe = ancho >= 760 ? ancho - ESCENA : 0;
+    // El chat va siempre a la derecha; solo flota si la ventana es muy estrecha.
+    const chat = !!this.elegida();
+    const cabe = ancho >= ESCENA + MINIMOS.lado ? ancho - ESCENA : 0;
+    const automatico = chat
+      ? Math.max(320, Math.min(440, ancho * 0.32))
+      : sobra >= 560
+        ? Math.min(440, sobra - 230)
+        : 0;
+    const lado = Math.round(
+      Math.min(cabe, (chat ? suyo.lado || null : suyo.lado) ?? automatico),
+    );
     const equipo = Math.round(
       Math.min(
-        cabe,
+        cabe - lado,
         suyo.equipo ??
           (sobra >= 230 ? Math.max(230, Math.min(320, sobra * 0.42)) : 0),
       ),
     );
-    const lado = Math.round(
-      Math.min(
-        cabe - equipo,
-        suyo.lado ??
-          (sobra >= 560
-            ? Math.max(MINIMOS.lado, Math.min(440, sobra - equipo))
-            : 0),
-      ),
-    );
-    return { cabe, equipo, lado: lado < MINIMOS.lado ? 0 : lado };
+    return {
+      cabe,
+      equipo: equipo < MINIMOS.equipo ? 0 : equipo,
+      lado: lado < MINIMOS.lado ? 0 : lado,
+    };
   });
   /** Dónde dejó la persona el chat flotante. */
   readonly posicion = signal({ right: 14, bottom: 14 });
@@ -513,6 +522,8 @@ export class Oficina {
     const { cabe, equipo, lado } = this.reparto();
     const tope = cabe - (cual === "equipo" ? lado : equipo);
     // Por debajo de la mitad del mínimo, el panel se oculta.
+    if (cual === "lado" && this.elegida())
+      valor = Math.max(valor, MINIMOS.lado);
     const nuevo =
       valor < MINIMOS[cual] / 2 || tope < MINIMOS[cual]
         ? 0

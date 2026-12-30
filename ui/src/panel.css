@@ -174,9 +174,8 @@ progress {
   height: 6px;
   accent-color: var(--accent);
 }
-.backdrop,
-.backdrop:hover {
-  position: fixed;
+.ag-root .backdrop {
+  position: absolute;
   inset: 0;
   z-index: 3;
   background: transparent;
@@ -424,13 +423,7 @@ button.primary {
   display: block;
   padding: 6px 8px;
 }
-.ag-root .ag-compose button.backdrop,
-.ag-root button.backdrop {
-  height: auto;
-  position: absolute;
-  inset: 0;
-}
-.ag-root .ag-compose button.backdrop {
+.ag-root .ag-compose .backdrop {
   position: fixed;
 }
 .ag-root .ax-options {

@@ -119,7 +119,7 @@
     </symbol>
   </defs>
 </svg>
-<div class="ag-root">
+<div class="ag-root" (keydown.escape)="menu.set('')">
   <div role="navigation" class="ag-bar" aria-label="Conversaciones abiertas">
     <div class="ag-tabs">
       @for (p of principales(); track p.id) {
@@ -155,11 +155,7 @@
       <svg aria-hidden="true"><use href="#aa-plus" /></svg>
     </button>
     @if (menu() === "Nueva") {
-      <button
-        class="backdrop"
-        (click)="menu.set('')"
-        aria-label="Cerrar menú"
-      ></button>
+      <div class="backdrop" aria-hidden="true" (click)="menu.set('')"></div>
       <div class="dropdown">
         <small>Abrir agente</small>
         @for (a of proveedores; track a) {
@@ -541,11 +537,7 @@
           "
         >
           @if (menu() && menu() !== "Nueva") {
-            <button
-              class="backdrop"
-              aria-label="Cerrar menú"
-              (click)="menu.set('')"
-            ></button>
+            <div class="backdrop" aria-hidden="true" (click)="menu.set('')"></div>
             <div class="popup" (keydown.escape)="menu.set('')">
               <div class="sectiontitle">
                 {{ menu() }} <button (click)="menu.set('')">×</button>

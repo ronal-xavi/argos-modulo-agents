@@ -1,4 +1,8 @@
 <!doctype html><meta charset="utf-8" /><style>
+  /* El Core aplica un fondo de peligro al pasar por los botones de cierre. */
+  .marco button[aria-label^="Cerrar "]:hover {
+    background: red;
+  }
   body {
     --panel: #181e26;
     --win: #10151b;
@@ -16,7 +20,7 @@
     height: 94vh;
   }
 </style>
-<body>
+<body class="marco">
   <script src="../ui/dist/browser/main.js"></script>
   <script type="module">
     const wait = () => new Promise((r) => setTimeout(r, 70)),
@@ -90,10 +94,21 @@
         await wait();
         await click(".send");
       }
+      function comprobarFondo() {
+        const fondo = q(".backdrop");
+        if (!fondo || fondo.matches("button") ||
+            getComputedStyle(fondo).backgroundColor !== "rgba(0, 0, 0, 0)")
+          throw Error("El menú oculta Agents");
+      }
+      await click(".plus");
+      comprobarFondo();
+      await click(".backdrop");
+      if (q(".dropdown")) throw Error("Menú abierto");
       await click(".new");
       if (!el.textContent.includes("39%") || !el.textContent.includes("65%"))
         throw Error("Uso");
       await click(".model");
+      comprobarFondo();
       await click(".popup>button:nth-of-type(2)");
       await click("[aria-label=Esfuerzo]");
       await click(".popup>button:last-child");

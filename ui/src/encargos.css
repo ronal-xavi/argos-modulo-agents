@@ -1,0 +1,102 @@
+/* Encargos e informes entre agentes. Sin encapsular: todo cuelga de ag-mensaje. */
+ag-mensaje {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+
+  .fx {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    font: calc(14px * var(--letra, 1)) / 1.45 var(--f-ui);
+  }
+  .fx header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 10px 12px;
+  }
+  .fx header > div {
+    display: grid;
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+  .fx header b {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .fx header span {
+    overflow: hidden;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fx header small {
+    flex: none;
+    color: var(--status, var(--muted));
+    font-size: calc(12.5px * var(--letra, 1));
+  }
+  .fx-logo {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    color: var(--accent);
+  }
+  .fx-logo.claude {
+    color: light-dark(#bf562c, #ed946b);
+  }
+  .fx-logo.codex {
+    color: var(--blue);
+  }
+  .fx-logo.gemini {
+    color: var(--lock);
+  }
+  .fx header button {
+    flex: none;
+    min-height: 30px;
+    margin: 0;
+    padding: 0 11px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--win);
+    color: var(--fg);
+    font: inherit;
+    cursor: pointer;
+  }
+  .fx header .fx-enviar {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .fx details {
+    border-top: 1px solid var(--line);
+  }
+  .fx summary {
+    padding: 8px 12px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .fx details > ag-md {
+    display: block;
+    max-height: 60vh;
+    overflow: auto;
+    padding: 2px 14px 12px;
+  }
+}
+ag-mensaje .state0 {
+  --status: var(--accent);
+}
+ag-mensaje .state1 {
+  --status: var(--warn);
+}
+ag-mensaje .state2 {
+  --status: var(--ok);
+}

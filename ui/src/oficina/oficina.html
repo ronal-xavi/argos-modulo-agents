@@ -121,9 +121,12 @@
         }
       </div>
       }
+      @if (deAgente(m.texto)) {
+      <ag-mensaje [contenido]="m.texto" [panel]="panel()" [chat]="s" [indice]="m.i" />
+      } @else {
       <div class="of-mio">{{ m.texto }}</div>
-      } @else if (m.texto) {
-      <ag-md [texto]="m.texto" />
+      } } @else if (m.texto) {
+      <ag-mensaje [contenido]="m.texto" [panel]="panel()" [chat]="s" [indice]="m.i" />
       } @if (s.cambios?.[m.i]; as c) {
       <ag-cambios [cambios]="c" [abierta]="panel().viendoCambios(s, c.registro)" (ver)="panel().verCambios(s, c.registro, $event)" [omitidos]="panel().omitidos()[s.id + ':' + c.registro] ?? panel().sinOmitidos" [ocupado]="s.ocupado || panel().volviendo()" (volver)="panel().volverCambios(s, c, $event)" />
       } @for (archivo of s.imagenes?.[m.i]; track archivo) {
@@ -131,7 +134,7 @@
       } } @empty {
       <p>Escribe la primera instrucción.</p>
       } @if (s.ocupado) { @if (panel().avances()[s.id]; as avance) {
-      <ag-md [texto]="avance" />
+      <ag-mensaje [contenido]="avance" [panel]="panel()" [chat]="s" />
       }
       } @if (s.fallo) {
       <p role="alert" class="of-fallo">{{ s.fallo }}</p>

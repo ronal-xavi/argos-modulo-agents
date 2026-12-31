@@ -15,8 +15,8 @@ import {
 import type { Chat } from "../control";
 import { CambiosTurno } from "../cambios";
 import { ImagenGenerada } from "../imagen";
-import { Markdown } from "../markdown";
-import type { Pestanas } from "../pestanas";
+import { deAgente, Mensaje } from "../encargos";
+import type { Equipo } from "../equipo";
 import {
   Estado,
   MH,
@@ -46,14 +46,15 @@ const AFORO = 24;
 /** El equipo de agentes en una oficina de pixel art, con un chat ligero para cada uno. */
 @Component({
   selector: "ag-oficina",
-  imports: [CambiosTurno, ImagenGenerada, Markdown, Selector],
+  imports: [CambiosTurno, ImagenGenerada, Mensaje, Selector],
   templateUrl: "./oficina.html",
   styleUrl: "./oficina.css",
   // El motor crea etiquetas y globos sin los atributos de Angular. Todo cuelga de ag-oficina.
   encapsulation: ViewEncapsulation.None,
 })
 export class Oficina {
-  readonly panel = input.required<Pestanas>();
+  readonly panel = input.required<Equipo>();
+  readonly deAgente = deAgente;
   readonly fondo = fondo;
   readonly tintas = STATUS_INK;
   readonly salas = ROOM_INK;

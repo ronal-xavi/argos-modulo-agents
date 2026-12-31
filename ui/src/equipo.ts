@@ -1,5 +1,6 @@
 import { signal } from "@angular/core";
-import { Chat } from "./control";
+import { Agent, Chat } from "./control";
+import { DELEGADA, Encargo } from "./encargos";
 import { Pestanas } from "./pestanas";
 
 function clave(nombre: string) {
@@ -27,7 +28,6 @@ export abstract class Equipo extends Pestanas {
   abstract ocupadoEquipo(h: Chat): boolean;
 
   limpiarEquipo() {
-    this.resueltos.clear();
     this.gestionSub.set("");
     this.enrutando.set(new Set());
     this.descartados.set({});
@@ -203,79 +203,31 @@ export abstract class Equipo extends Pestanas {
     this.respuestas[h.id] = "";
     await this.directo(h, texto);
   }
-  async distribuir(p: Chat, destino: string, texto: string, propuesta = false) {
+  /** Envía a un hilo existente un mensaje que propuso el orquestador. */
+  async distribuir(p: Chat, destino: string, texto: string) {
     const e = this.epoca;
-    const lista = this.destinos(p.id);
-    const todos = destino.toLowerCase() === "todos";
-    const proveedor = this.proveedores.find((a) => clave(a) === clave(destino));
-    const elegidos = lista.filter(
-      ({ nombre, h }) =>
-        todos ||
-        (proveedor ? h.agente === proveedor : nombre === clave(destino)),
-    );
-    if (!elegidos.length && !propuesta) {
-      const alta = this.nuevoConNombre(p, destino);
-      if (alta) {
-        this.menu.set("");
-        return this.delegar(
-          p,
-          "/delegar " + alta.proveedor + " " + texto,
-          alta.alias,
-        );
-      }
+    const elegido = this.destinos(p.id).find((d) => d.nombre === clave(destino));
+    if (!elegido) {
+      this.fallar("No hay un destinatario activo con ese nombre.");
+      return;
     }
-    if (!todos && proveedor && !elegidos.length && !propuesta) {
-      this.menu.set("");
-      this.delegar(p, "/delegar " + proveedor + " " + texto);
-      return true;
-    }
-    if (!elegidos.length || (!todos && elegidos.length !== 1)) {
-      this.fallar(
-        !elegidos.length
-          ? "No hay un destinatario activo con ese nombre."
-          : "Hay varios agentes de ese proveedor. Elige uno con @.",
-      );
-      return false;
-    }
-    if (this.enrutando().has(p.id)) return false;
+    if (this.enrutando().has(p.id)) return;
     this.enrutando.update((ids) => new Set(ids).add(p.id));
     try {
-      if (todos || propuesta) {
-        const nombres = elegidos
-          .map(({ nombre, h }) => h.agente + " · @" + nombre)
-          .join(", ");
-        if (
-          !(await this.api.avisos.confirmar(
-            "¿Enviar a " +
-              nombres +
-              "? Cada agente usará su propia sesión y cuota.\n\n" +
-              texto,
-          )) ||
-          e !== this.epoca
-        )
-          return false;
-      }
       if (
-        e !== this.epoca ||
-        elegidos.some(
-          ({ h }) =>
-            this.gestionSub() === h.id ||
-            !this.equipoDe(p.id).some((x) => x.id === h.id),
-        )
-      ) {
-        if (e === this.epoca)
-          this.fallar("Cambió el equipo. Revisa los destinatarios.");
-        return false;
-      }
-      this.menu.set("");
+        !(await this.api.avisos.confirmar(
+          "¿Enviar a " +
+            elegido.h.agente +
+            " · @" +
+            elegido.nombre +
+            "? Usará su propia sesión y cuota.\n\n" +
+            texto,
+        )) ||
+        e !== this.epoca
+      )
+        return;
       this.error.set("");
-      this.avisoEquipo.set(null);
-      await Promise.all(
-        elegidos.map(({ h }) => this.directo(h, texto, !todos && this.retorno)),
-      );
-      if (todos && e === this.epoca && !this.error())
-        this.informar(p.id, "Destinatarios · " + elegidos.length);
-      return true;
+      await this.directo(elegido.h, DELEGADA + texto);
     } finally {
       if (e === this.epoca)
         this.enrutando.update(
@@ -283,103 +235,89 @@ export abstract class Equipo extends Pestanas {
         );
     }
   }
-  async dirigir(p: Chat) {
-    const original = this.notas[p.id];
-    const texto = original?.trim();
-    const e = this.epoca;
-    if (!texto || p.padre || !p.mensajes.length) return;
-    if (this.imagenes()[p.id]) {
-      this.fallar(
-        "Envía la imagen desde el chat del destinatario o desde Oficina.",
+
+  // ---- Encargos: la persona menciona con @, el orquestador redacta y Argos entrega ----
+
+  /** A quién puede dejar encargos el orquestador con este mensaje, y cómo se le explica. */
+  destinosDe(p: Chat, texto: string) {
+    const salida = new Map<string, string>();
+    if (p.padre) return salida;
+    const equipo = this.destinos(p.id);
+    const nuevo = (a: Agent) =>
+      salida.set(clave(a), clave(a) + ": conversación nueva de " + this.nombre(a) + ", en solo lectura");
+    const seguir = ({ h, nombre }: (typeof equipo)[number]) =>
+      salida.set(
+        nombre,
+        `${nombre}: conversación abierta de ${this.nombre(h.agente)}, «${this.titulo(h).slice(0, 60)}»`,
       );
-      return;
+    const orden = /^\/delegar\s+(\S+)\s+\S/i.exec(texto)?.[1];
+    const pedido = this.proveedores.find((a) => clave(a) === orden?.toLowerCase());
+    if (pedido) return nuevo(pedido);
+    for (const [, nombre] of texto.matchAll(
+      /(?:^|[\s(¿¡"'«])@([\p{L}\p{N}_-]+)(?=$|[\s,;:!?)"'»]|\.(?:\s|$))/gu,
+    )) {
+      const buscado = nombre.toLowerCase();
+      const proveedor = this.proveedores.find((a) => clave(a) === buscado);
+      const alta = this.nuevoConNombre(p, buscado);
+      if (buscado === "todos") equipo.forEach(seguir);
+      else if (proveedor) {
+        nuevo(proveedor);
+        equipo.filter((d) => d.h.agente === proveedor).forEach(seguir);
+      } else if (alta)
+        salida.set(
+          alta.alias,
+          `${alta.alias}: conversación nueva de ${this.nombre(alta.proveedor)} con ese nombre, en solo lectura`,
+        );
+      else equipo.filter((d) => d.nombre === buscado).forEach(seguir);
     }
-    const candidatos = this.destinos(p.id)
-      .map((d) => ({ ...d, alias: this.nombres[d.h.id] }))
-      .filter(
-        (d) =>
-          d.alias?.includes(" ") &&
-          texto.toLowerCase().startsWith("@" + d.alias.toLowerCase() + " "),
-      )
-      .sort((a, b) => b.alias.length - a.alias.length);
-    if (
-      candidatos.length > 1 &&
-      candidatos[0].alias.length === candidatos[1].alias.length
-    ) {
-      this.fallar("Selecciona un destinatario único con @.");
-      return;
+    // Un nombre puesto a mano puede llevar espacios.
+    for (const d of equipo) {
+      const nombre = this.nombres[d.h.id];
+      if (nombre?.includes(" ") && texto.toLowerCase().includes("@" + nombre.toLowerCase())) seguir(d);
     }
-    const d = candidatos[0];
-    const partes = /^@(\S+)\s+([\s\S]+)$/.exec(texto);
-    if (!partes) {
-      this.menu.set("Equipo");
-      return;
-    }
-    const destinatario = d?.nombre || partes[1];
-    const mensaje = d
-      ? texto.slice(d.alias.length + 1).trim()
-      : partes[2].trim();
-    if (
-      (await this.distribuir(p, destinatario, mensaje)) &&
-      e === this.epoca &&
-      this.notas[p.id] === original
-    )
-      this.notas[p.id] = "";
+    return salida;
   }
-  destinoEncargo(texto: string) {
-    const orden =
-      /^(?:por favor[, ]+)?(?:puedes\s+)?(?:m[aá]nda(?:le)?|env[ií]a(?:le)?|di(?:le)?|p[ií]de(?:le)?|delega(?:le)?|enc[aá]rga(?:le)?|solic[ií]ta(?:le)?|p[aá]sa(?:le)?)\s+(?:un mensaje\s+)?a\s+@([\w-]+)\b[,:]?\s+\S/iu.exec(
-        texto.trim(),
-      );
-    const destino = orden?.[1]?.toLowerCase();
-    return destino === "todos" ? undefined : destino;
+  /** Por su contenido: la posición cambia si la conversación sigue en la terminal. */
+  claveEncargo(p: Chat, e: Encargo) {
+    let h = 0;
+    for (const c of e.para + "\n" + e.texto) h = (Math.imul(h, 31) + c.codePointAt(0)!) | 0;
+    return p.id + ":" + e.n + ":" + (h >>> 0).toString(36);
   }
-  encargo(p: Chat) {
-    if (
-      p.padre ||
-      !p.opciones?.preparar ||
-      p.ocupado ||
-      p.fallo ||
-      !p.mensajes.at(-1)?.trim() ||
-      this.resueltos.get(p.id) === p.mensajes.length
-    )
-      return;
-    const destino = this.destinoEncargo(p.mensajes.at(-2) || "");
-    if (!destino) return;
-    const proveedor = this.proveedores.find((a) => clave(a) === destino);
-    const opciones = this.destinos(p.id).filter((d) =>
-      proveedor ? d.h.agente === proveedor : d.nombre === destino,
+  proveedorDe(p: Chat, para: string): Agent | undefined {
+    return (
+      this.proveedores.find((a) => clave(a) === para) ??
+      this.destinos(p.id).find((d) => d.nombre === para)?.h.agente ??
+      this.nuevoConNombre(p, para)?.proveedor
     );
-    const alta = this.nuevoConNombre(p, destino);
-    return {
-      destino,
-      proveedor: proveedor || alta?.proveedor,
-      alias: alta?.alias,
-      opciones,
-    };
   }
-  descartarEncargo(p: Chat) {
-    this.resueltos.set(p.id, p.mensajes.length);
-    this.guardar();
+  /** Conversación que recibirá el encargo; la crea si hace falta. */
+  protected destinatario(p: Chat, e: Encargo) {
+    const abierta = this.destinos(p.id).find((d) => d.nombre === e.para)?.h;
+    if (abierta) return abierta;
+    const proveedor = this.proveedorDe(p, e.para);
+    if (!proveedor) return;
+    const nombre = this.nuevoConNombre(p, e.para)?.alias || e.titulo.slice(0, 60);
+    const h = this.crear(proveedor, p.id, false);
+    this.op(h).sub = this.op(p).sub;
+    if (nombre) this.nombrar(h, nombre);
+    return h;
   }
-  async aprobarEncargo(p: Chat, texto: string, id?: string) {
-    const b = this.encargo(p);
-    if (!b || !texto.trim() || this.enrutando().has(p.id)) return;
-    const destino = b.opciones.find((d) => d.h.id === id);
-    if (destino) {
-      this.descartarEncargo(p);
-      await this.directo(destino.h, texto.trim());
-    } else if (!id && b.proveedor && !b.opciones.length) {
-      if (
-        this.delegar(p, "/delegar " + b.proveedor + " " + texto.trim(), b.alias)
-      ) {
-        this.descartarEncargo(p);
-        this.informar(p.id, "Subagente creado · " + b.proveedor);
-      }
+  protected prepararEntrega(p: Chat, e: Encargo) {
+    if (!e.texto) return;
+    const h = this.destinatario(p, e);
+    if (!h) {
+      this.fallar("El encargo no tiene un destinatario disponible.");
+      return;
     }
+    this.enviados.update((v) => ({ ...v, [this.claveEncargo(p, e)]: h.id }));
+    this.recordar();
+    return { h, texto: DELEGADA + e.texto };
+  }
+  async enviarEncargo(p: Chat, e: Encargo) {
+    const entrega = this.prepararEntrega(p, e);
+    if (entrega) await this.directo(entrega.h, entrega.texto);
   }
   propuestasEquipo(p: Chat) {
-    if (p.opciones?.preparar) return [];
     if (p.padre || !this.op(p).coordinar || p.ocupado || p.fallo) return [];
     return (p.mensajes.at(-1) || "")
       .split("\n")

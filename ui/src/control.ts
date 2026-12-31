@@ -2,6 +2,7 @@ import { inject, signal, ElementRef, Signal } from "@angular/core";
 import { ARGOS, ErrorArgos } from "@argos/ui";
 import type { Cambios } from "./cambios";
 import { prepararCaptura, TOTAL } from "./captura";
+import { DELEGADA, informesDe } from "./encargos";
 import { guardarPreferencias } from "./oficina/preferencias";
 export type Agent = "Codex" | "Claude" | "Gemini" | "OpenCode";
 export interface Opciones {
@@ -11,7 +12,16 @@ export interface Opciones {
   mcp: boolean;
   agente: string;
   coordinar: boolean;
-  preparar?: boolean;
+}
+/** Mensaje en espera que no escribió la persona en ese cuadro. */
+export interface EnCola {
+  texto: string;
+  /** Su respuesta vuelve al orquestador. */
+  devolver?: boolean;
+  /** Trae informes de otros agentes. */
+  sintesis?: boolean;
+  /** Se pidió expresamente: no depende de «Respuesta automática». */
+  pedida?: boolean;
 }
 export interface Chat {
   id: string;
@@ -222,11 +232,19 @@ export abstract class Control {
   opciones: Record<string, Opciones> = {};
   cola: Record<
     string,
-    (string | { texto: string; devolver?: boolean; sintesis?: boolean })[]
+    (string | EnCola)[]
   > = {};
+  /** Conversación que recibió cada encargo. */
+  enviados = signal<Record<string, string>>({});
   retorno = true;
-  textoCola(t: string | { texto: string }) {
+  textoCola(t: string | EnCola) {
     return typeof t === "string" ? t : t.texto;
+  }
+  /** Los informes se nombran: enteros no caben en una lista. */
+  resumenCola(t: string | EnCola) {
+    return typeof t !== "string" && t.sintesis
+      ? "Informe de " + informesDe(t.texto).map((i) => i.de).join(" y ")
+      : this.textoCola(t);
   }
   vivos = signal<Record<string, string[]>>({});
   datos = signal<Partial<Record<Agent, Cuenta>>>({});
@@ -570,6 +588,7 @@ export abstract class Control {
           titulosClaude: this.titulosClaude,
           retorno: this.retorno,
           modos: this.modosElegidos,
+          enviados: Object.fromEntries(Object.entries(this.enviados()).slice(-300)),
           alertas: this.alertas,
         }),
       );
@@ -616,6 +635,7 @@ export abstract class Control {
     this.titulosClaude = cfg?.titulosClaude || {};
     this.retorno = cfg?.retorno ?? true;
     this.modosElegidos = cfg?.modos || {};
+    this.enviados.set(cfg?.enviados || {});
     this.alertas = cfg?.alertas ?? true;
     if (this.ws()) {
       void this.consultar("Codex");
@@ -828,7 +848,7 @@ export abstract class Control {
   escribir(s: Chat, t: string) {
     this.notas[s.id] = t;
     this.menu.set(
-      !s.padre && s.mensajes.length && this.mencionParcial(t) !== undefined
+      !s.padre && this.mencionParcial(t) !== undefined
         ? "Equipo"
         : /^\/[^\s]*$/.test(t)
           ? "Comandos"
@@ -902,7 +922,7 @@ export abstract class Control {
     const t = cola[0];
     if (typeof t !== "string" && t.sintesis) {
       cola.shift();
-      if (this.retorno) void this.enviar(s, t.texto, false, true);
+      void this.enviar(s, t.texto, false, true);
       return;
     }
     if (s.padre || (!this.imagenes()[s.id] && !this.notas[s.id]?.trim())) {
@@ -921,7 +941,6 @@ export abstract class Control {
   }
   propuesta(s: Chat) {
     return !s.padre &&
-      !s.opciones?.preparar &&
       this.op(s).coordinar &&
       !s.ocupado
       ? s.mensajes
@@ -932,16 +951,16 @@ export abstract class Control {
           ) || []
       : [];
   }
-  delegar(s: Chat, linea: string, alias?: string) {
+  /** Ejecuta una propuesta que ya redactó el orquestador. */
+  delegar(s: Chat, linea: string) {
     const m =
-      /^(?:\/delegar\s+|@)(claude|codex|gemini|opencode)\s+([\s\S]+)/i.exec(
+      /^\/delegar\s+(claude|codex|gemini|opencode)\s+([\s\S]+)/i.exec(
         linea,
       );
     if (!m || s.padre || !s.mensajes.length) return false;
     const h = this.crear(this.identificar(m[1]), s.id, false);
-    if (alias) this.nombrar(h, alias);
     this.op(h).sub = this.op(s).sub;
-    this.notas[h.id] = "Tarea delegada por el orquestador.\n" + m[2];
+    this.notas[h.id] = DELEGADA + m[2];
     void this.enviar(h, undefined, this.retorno);
     return true;
   }
@@ -973,7 +992,7 @@ export abstract class Control {
       void this.terminal(s);
       return true;
     }
-    return this.delegar(s, t);
+    return false;
   }
   comandos(s: Chat) {
     return [

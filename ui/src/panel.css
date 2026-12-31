@@ -1752,24 +1752,6 @@ button.primary {
   padding: 3px 12px;
 }
 
-.ag-root .ag-encargo {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  background: var(--panel);
-  border: var(--rule);
-  border-radius: 10px;
-}
-.ag-root .ag-encargo textarea {
-  width: 100%;
-  box-sizing: border-box;
-  resize: vertical;
-  font: inherit;
-  line-height: 1.5;
-  padding: 10px;
-}
-.ag-root .ag-encargo > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-
 /* Mientras trabaja, el icono del agente gira; el de Codex y OpenCode, que tienen arriba y abajo, late. */
 @keyframes ag-girar {
   to {

@@ -262,7 +262,7 @@
         </button>
         @for (t of cola[s.id]; track $index) {
         <div class="step">
-          {{ textoCola(t) }}
+          {{ resumenCola(t) }}
           <div class="row">
             <button
               [disabled]="$first"
@@ -450,7 +450,7 @@
           <button class="retorno" role="switch" [attr.aria-checked]="retorno" [class.chosen]="retorno" (click)="cambiarRetorno()">
             Respuesta automática · {{retorno ? 'Activada' : 'Desactivada'}}
           </button>
-          <p>Un turno adicional del orquestador por encargo individual. Se comparte la tarea abreviada y hasta 1.200 caracteres del informe.</p>
+          <p>Cuando un subagente termina, el orquestador lee su informe y te contesta. Es un turno más, en solo lectura.</p>
           @for (d of destinos(lider.id); track d.h.id) {
             @let h = d.h;
             <section class="miembro">
@@ -554,7 +554,7 @@
           ejecutar y sintetizar. Se admiten hasta cuatro por lote.
         </p>
         <p>
-          Escribe {{'@'}} para elegir un subagente, {{'@todos'}} para el equipo o /delegar para crear otro.
+          Menciona a otro agente con {{'@'}} y este redactará el encargo y se lo enviará. {{'@todos'}} es el equipo entero y /delegar abre siempre una conversación nueva.
         </p>
         } } @case ("Permisos") {
         <p>
@@ -1039,7 +1039,11 @@
             }
           </div>
           }
+          @if (deAgente(m)) {
+          <ag-mensaje [contenido]="m" [panel]="this" [chat]="s" [indice]="$index" />
+          } @else {
           <div class="ag-user">{{ m }}</div>
+          }
           } @else { @if ($last && s.actividad?.length) {
           <details class="ag-pasos">
             <summary>
@@ -1059,25 +1063,7 @@
             ><b>{{ nombre(s.agente) }}</b
             ><small>{{ s.modelo || "Modelo de la CLI" }}</small>
           </div>
-          @if ($last && encargo(s); as b) {
-            <section class="ag-encargo">
-              <b>Borrador para {{'@'+b.destino}}</b>
-              @if(retorno){<small>El orquestador responderá al recibir el informe · 1 turno adicional</small>}
-              <textarea #borrador rows="6" aria-label="Mensaje al subagente" [value]="m" (input)="0"></textarea>
-              <div>
-                @for (d of b.opciones; track d.h.id) {
-                  <button class="primary" [disabled]="!borrador.value.trim() || gestionSub()===d.h.id" (click)="aprobarEncargo(s,borrador.value,d.h.id)">
-                    {{d.h.ocupado ? 'Encolar para' : 'Enviar a'}} {{'@'+d.nombre}}
-                  </button>
-                } @empty {
-                  @if (b.proveedor) {
-                    <button class="primary" [disabled]="!borrador.value.trim()" (click)="aprobarEncargo(s,borrador.value)">Crear {{b.alias ? "@"+b.alias : b.proveedor}} y enviar</button>
-                  } @else { <small>Destinatario no disponible. Revisa el alias en Equipo.</small> }
-                }
-                <button (click)="descartarEncargo(s)">Descartar</button>
-              </div>
-            </section>
-          } @else { <ag-md [texto]="m" /> }
+          <ag-mensaje [contenido]="m" [panel]="this" [chat]="s" [indice]="$index" />
           } @else {
           <small>Turno sin respuesta</small>
           } @if (s.cambios?.[$index]; as c) {
@@ -1098,15 +1084,17 @@
             </div>
           }
           @for (m of propuestasEquipo(s); track $index) {
-            <button class="proposal" (click)="distribuir(s,m.destino,m.texto,true)">Enviar a {{'@'+m.destino}} · {{m.texto}}</button>
+            <button class="proposal" (click)="distribuir(s,m.destino,m.texto)">Enviar a {{'@'+m.destino}} · {{m.texto}}</button>
           }
           @if (s.ocupado) { @if (avances()[s.id]) {
-          <ag-md [texto]="avances()[s.id]" />
+          <ag-mensaje [contenido]="avances()[s.id]" [panel]="this" [chat]="s" />
           } } @if (s.fallo) {
           <p role="alert">{{ s.fallo }}</p>
+          @if (!deAgente(s.mensajes.at(-2) || '')) {
           <button class="hint" (click)="notas[s.id] = s.mensajes.at(-2) || ''">
             Recuperar instrucción
           </button>
+          }
           } @if (s.padre && !s.ocupado && s.mensajes.at(-1)) {
           <button class="hint" (click)="revisar(s)">
             Llevar resultado al borrador del orquestador ↗
@@ -1307,7 +1295,7 @@
           rows="2"
           aria-label="Instrucción"
           [placeholder]="
-              !s.padre && s.mensajes.length
+              !s.padre
                 ? 'Escribe una instrucción, / para comandos o @ para delegar…'
                 : 'Escribe una instrucción para ' + nombre(s.agente) + '…'
             "
@@ -1373,8 +1361,8 @@
             >{{ op(s).mcp ? "MCP" : "CLI local" }}</small
           >
           @if (s.ocupado) {
-          <button [disabled]="!notas[s.id]?.trim()" (click)="esMencion(s) ? dirigir(s) : encolar(s)">
-            {{esMencion(s) ? "Enviar al equipo" : "Encolar"}}</button
+          <button [disabled]="!notas[s.id]?.trim()" (click)="encolar(s)">
+            Encolar</button
           ><button class="primary send" aria-label="Detener" (click)="parar(s)">
             ■
           </button>
@@ -1382,7 +1370,7 @@
           <button
             class="primary send"
             aria-label="Enviar"
-            [disabled]="!notas[s.id]?.trim() || (!esMencion(s) && pendientes.has(s.id)) || enrutando().has(s.id)"
+            [disabled]="!notas[s.id]?.trim() || pendientes.has(s.id) || enrutando().has(s.id)"
             (click)="enviar(s)"
           >
             <svg aria-hidden="true"><use href="#aa-flecha_arriba" /></svg>

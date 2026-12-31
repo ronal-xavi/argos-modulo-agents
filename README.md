@@ -1,4 +1,4 @@
-# Agents 0.7.8 para Argos Core
+# Agents 0.7.9 para Argos Core
 
 Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 
@@ -35,23 +35,25 @@ En Codex, Archivar y Restaurar mueven el hilo entre Activas y Archivadas mediant
 
 ## Orquestación
 
-La pestaña principal es el orquestador. Tras la primera instrucción usa Delegar, un rol de Equipo o escribe @claude, @codex, @gemini o @opencode seguido de la tarea. Cada subtarea recibe su propia instrucción y parte en modo consulta. No hay memoria compartida automática.
+La pestaña principal es el orquestador. Para dar trabajo a otro agente, menciónalo con `@` en cualquier parte del mensaje, por ejemplo `@codex revisa el módulo de agentes`. Tu mensaje lo recibe el orquestador, que redacta un encargo completo con el contexto de la conversación. Al terminar su respuesta, Argos abre el subagente y se lo entrega. El encargo queda en una ficha donde puedes leerlo, ver su estado y abrir la conversación.
 
-Al escribir `@` en una conversación iniciada, elige un subagente del equipo o indica un nombre con el formato `@proveedor-nombre`. Por ejemplo, `@codex-swagger revisa el contrato` crea un hilo de Codex llamado `codex-swagger` y las siguientes menciones lo reutilizan. El alias admite letras latinas sin tilde, números y guiones, hasta 32 caracteres en total. Si renombras el hilo, cambia también su alias.
+- `@claude`, `@codex`, `@gemini` u `@opencode`: el orquestador abre una conversación nueva o continúa una de ese proveedor, según sirva su contexto.
+- `@alias`: continúa esa conversación. Al escribir `@` aparecen las del equipo.
+- `@proveedor-nombre`, por ejemplo `@codex-swagger`: crea una conversación con ese nombre y las siguientes menciones la reutilizan. Admite letras latinas sin tilde, números y guiones, hasta 32 caracteres. Si renombras el hilo, cambia también su alias.
+- `@todos`: un encargo para cada integrante, cuatro como máximo por mensaje.
+- `/delegar Codex tarea`: abre siempre una conversación nueva.
 
-Si quieres que el orquestador redacte el encargo con contexto, escribe por ejemplo `Mándale a @codex que revise si el Swagger está en Git`. Revisa y edita el borrador antes de enviarlo. Puedes crear el subagente si no existe o elegir un hilo abierto de ese proveedor. Esta petición no requiere activar las propuestas de delegación.
-
-Desde el orquestador, escribe `@` y elige un integrante para continuar su conversación sin cambiar de pestaña. Si hay un solo Claude, `@claude revisa los cambios` continúa su hilo. Si hay varios, usa el alias sugerido. Si aún no hay ninguno, se crea uno. Usa `/delegar Claude revisa los cambios` para crear otra subtarea. Con `@todos` se confirman los destinatarios del equipo actual antes de enviar. Cada turno consume la cuota de su proveedor y mantiene sus permisos.
+Solo reciben encargos los agentes que mencionas. Si el orquestador escribe uno para otro, queda como «Sin enviar» hasta que pulses Enviar. Un subagente nuevo parte en modo consulta, en la misma carpeta, y solo conoce lo que dice el encargo. Los existentes conservan su modo y piden permiso como siempre. Cada turno consume la cuota de su proveedor. Para hablar con un subagente sin intermediarios, escribe en su pestaña o en Equipo.
 
 Cerrar una subpestaña con la × o ⌘W conserva el trabajo en curso. En **Equipo** puedes reabrirla, detener la ejecución, enviar mensajes, revisar informes y pedir cambios. Si está ocupada, el mensaje queda en cola. Si deniegas el permiso, recupera el texto en Equipo. Las colas y borradores son temporales. Archivar retira al agente de las menciones hasta restaurarlo. Eliminar de Agents borra su copia local tras confirmar y conserva los archivos del proyecto y el historial propio de la CLI.
 
-**Equipo → Respuesta automática** se activa por defecto por workspace. En encargos individuales, incluidas las menciones directas, el primer turno de una nueva subtarea y los mensajes de Equipo, el orquestador responde al finalizar el trabajo. Argos comparte hasta 180 caracteres de la tarea y 1.200 de la respuesta final con el proveedor del orquestador. Si el resultado es largo, conserva el inicio y el final. El informe completo queda en la subtarea. No adjunta archivos, actividad ni transcripciones. Se consume un turno adicional en modo consulta y la CLI puede contabilizar el contexto de la sesión. Los proveedores externos mantienen su confirmación.
+**Equipo → Respuesta automática** se activa por defecto por workspace. Cuando un subagente termina, el orquestador lee su informe y te contesta. Si encargaste algo a varios en el mismo mensaje, responde una vez, cuando han acabado todos. Es un turno adicional de solo lectura: puede comprobar archivos, pero no editar. Argos comparte con el proveedor del orquestador el título y el informe, hasta unos 54 KB entre todos. Si no caben, conserva el inicio y el final de cada uno. Los proveedores externos mantienen su confirmación.
 
-El retorno espera si el orquestador está ocupado y conserva sus borradores. Funciona mientras Agents sigue abierto en el mismo workspace. Los mensajes posteriores escritos directamente dentro del chat del subagente y las difusiones a `@todos` no activan el retorno. Los lotes conservan su síntesis conjunta. Si cierras la aplicación o cambias de workspace, puedes usar «Enviar al orquestador» desde la subtarea.
+El retorno espera si el orquestador está ocupado y conserva sus borradores. Funciona mientras Agents sigue abierto en el mismo workspace. Los mensajes que escribes dentro del chat del subagente no lo activan. Tampoco las cancelaciones ni los fallos, salvo que otro encargo del mismo mensaje sí terminara: entonces la respuesta lo indica. Si cierras la aplicación o cambias de workspace, usa «Enviar al orquestador» desde la subtarea.
 
 Con las propuestas activas, el orquestador recibe los alias del equipo y sus proveedores. Puede proponer `/mensaje @alias texto` para un hilo existente. Revisa y confirma antes de enviar.
 
-En Equipo, activa propuestas de delegación para pedir al orquestador líneas con el formato /delegar Claude tarea. Puedes ejecutar cada una o aprobar un lote de hasta cuatro. El lote autorizado devuelve las respuestas al orquestador para sintetizarlas. Si existe un borrador o el orquestador está ocupado o fuera de modo consulta, la síntesis queda en la cola. Si alguna subtarea falla no se genera una síntesis parcial automática.
+En Equipo, activa propuestas de delegación para pedir al orquestador líneas con el formato /delegar Claude tarea. Puedes ejecutar cada una o aprobar un lote de hasta cuatro. El lote autorizado devuelve las respuestas al orquestador para sintetizarlas. La síntesis es de solo lectura y espera en la cola si el orquestador está ocupado. Si alguna subtarea falla no se genera una síntesis parcial automática.
 
 ## Oficina
 

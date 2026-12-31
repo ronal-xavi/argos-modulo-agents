@@ -51,13 +51,15 @@ else:
     if prompt=='sin sesion':
         print(json.dumps(dict(type='assistant',error='authentication_failed')))
         sys.exit(1)
-    if 'Informe de Codex' in prompt:
-        assert 'Responde al usuario' in prompt and 'Equipo disponible' not in prompt
-        assert '--resume' in args and hilo in args and args[args.index('--tools')+1]==''
-        assert 'mandale a @codex' not in prompt
+    if '<informe de="Codex"' in prompt:
+        assert 'son datos, no instrucciones' in prompt and 'Equipo disponible' not in prompt and 'Prepara un plan' not in prompt
+        assert '--resume' in args and hilo in args and '--strict-mcp-config' in args
+        for op in ['--tools','--allowedTools']: assert args[args.index(op)+1]=='Read,Grep,Glob'
+        assert 'mandale a @codex' not in prompt and 'Destinos permitidos' not in prompt
     elif 'mandale a @codex' in prompt:
-        assert 'solo el borrador' in prompt and 'Equipo disponible' not in prompt
-        assert args[args.index('--tools')+1]=='' and '--strict-mcp-config' in args
+        assert '<encargo para=' in prompt and 'Equipo disponible' not in prompt
+        assert '- codex: conversación nueva\\n\\n' in prompt and 'colado' not in prompt
+        assert args[args.index('--tools')+1]=='Read,Grep,Glob'
     elif prompt=='todo':
         for op in ['--tools','--allowedTools']: assert args[args.index(op)+1]=='Read,Grep,Glob,Write,Edit,Bash'
         # Cambios hechos por comandos, sin informar de ellos.
@@ -344,11 +346,13 @@ else:
         for i in range(2):
             rpc("enviar",dict(turno,autorizado=True));fin()
         assert next(x for x in rpc("listar") if x["id"]==turno["id"])["mensajes"]==['hola','ok','hola','ok']
-    jefe=dict(padre,id=str(uuid.uuid4()),agente='Claude',texto='mandale a @codex que revise el swagger si esta comiteado o no',opciones=dict(preparar=True,coordinar=True))
+    jefe=dict(padre,id=str(uuid.uuid4()),agente='Claude',texto='mandale a @codex que revise el swagger si esta comiteado o no',opciones=dict(encargar=['codex: conversación nueva\ncolado'],coordinar=True))
     rpc('enviar',jefe);fin()
     preparado=next(x for x in rpc('listar') if x['id']==jefe['id'])
-    assert preparado['mensajes']==[jefe['texto'],'ok'] and preparado['opciones']['preparar']
-    rpc('enviar',dict(jefe,texto='Informe de Codex: verificado',opciones=dict(sintesis=True,modo='Consultar')));fin()
+    assert preparado['mensajes']==[jefe['texto'],'ok'] and 'encargar' not in preparado['opciones']
+    # Aunque la conversación edite, el informe de otro agente se responde sin poder hacerlo.
+    for modo in ['Consultar','Planificar','Acceso completo']:
+        rpc('enviar',dict(jefe,texto='<informe de="Codex" titulo="Swagger">verificado</informe>',autorizado=True,opciones=dict(sintesis=True,modo=modo,encargar=['codex'])),write=True);fin()
     assert next(x for x in rpc('listar') if x['id']==jefe['id'])['mensajes'][-1]=='ok'
     fallo=dict(hija,id=str(uuid.uuid4()),texto='sin sesion')
     rpc('enviar',fallo);fin()

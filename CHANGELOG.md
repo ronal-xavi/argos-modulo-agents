@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.7.9
+
+- Al mencionar a otro agente con `@`, tu mensaje ya no le llega tal cual. Lo recibe el agente con el que hablas, que redacta un encargo completo con el contexto de la conversación. Argos abre el subagente y se lo entrega. Funciona igual desde Claude, Codex, Gemini y OpenCode, y también en el primer mensaje.
+- El informe del subagente ya no aparece como un mensaje tuyo sin formato. Se ve como una ficha plegada, con su formato y un botón para abrir la conversación. Los informes de versiones anteriores se ven igual.
+- El informe llega entero al orquestador, que antes solo recibía 1.200 caracteres. Al responder puede leer archivos para comprobarlo, pero no editar.
+- Si encargas algo a varios agentes a la vez, también con `@todos`, el orquestador responde una sola vez, cuando han terminado todos.
+- La síntesis de un lote ya no hereda el modo de la conversación: siempre es de solo lectura.
+- Solo reciben encargos los agentes que mencionas. Si el orquestador propone otro, queda como «Sin enviar» y decides tú.
+- Se retira el borrador que había que aprobar en `Mándale a @codex que…`. El encargo se envía directamente y puedes leerlo en su ficha.
+
 ## 0.7.8
 
 - Las conversaciones se abren por su último mensaje, también al arrancar Argos y cuando tienen imágenes. Antes podían quedarse arriba del todo.

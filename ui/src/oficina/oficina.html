@@ -149,7 +149,7 @@
       <div>
         <button type="button" (click)="decidir(s.id, false)">Denegar</button
         ><button type="button" class="principal" (click)="decidir(s.id, true)">Permitir una vez</button>
-        <button type="button" title="No vuelve a preguntar hasta que cambies de modo, de carpeta o de MCP, o salgas de Agents" (click)="decidir(s.id, true, true)">Permitir en esta conversación</button>
+        <button type="button" title="No vuelve a preguntar hasta que cambies de modo, de carpeta, de workspace o de MCP, o cierres Argos" (click)="decidir(s.id, true, true)">Permitir en esta conversación</button>
       </div>
     </div>
     } @else if (porRevisar(s)) {

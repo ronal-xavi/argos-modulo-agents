@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.7.4
+
+- El modo que eliges se queda en la conversación hasta que lo cambies, también Implementar y Acceso completo, aunque salgas de Agents o cierres Argos.
+- «Permitir en esta conversación» y MCP se mantienen al ir a otro módulo y volver. Al cerrar Argos o cambiar de workspace, MCP se apaga y el permiso se pide otra vez.
+
 ## 0.7.3
 
 - Debajo de cada respuesta aparecen los archivos que modificó, con las líneas añadidas y quitadas. Al pulsar un archivo se ven sus cambios en color. Queda guardado en cada respuesta y funciona en cualquier carpeta, también si es otro repositorio.

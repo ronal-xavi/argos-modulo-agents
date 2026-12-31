@@ -72,6 +72,15 @@ export const defecto = (): Opciones => ({
   agente: "",
   coordinar: false,
 });
+/**
+ * Lo que dura mientras Argos está abierto, aunque se salga de Agents y se vuelva.
+ * No se guarda en disco: al reabrir Argos, el primer turno con permisos vuelve a preguntar.
+ */
+const sesion = {
+  workspace: "",
+  permitidas: new Map<string, string>(),
+  mcp: new Set<string>(),
+};
 export abstract class Control {
   api = inject(ARGOS);
   proveedores: Agent[] = ["Codex", "Gemini", "OpenCode", "Claude"];
@@ -335,9 +344,11 @@ export abstract class Control {
   }
   /**
    * Conversaciones que no vuelven a preguntar, con lo que se autorizó en cada una.
-   * Solo en memoria: se olvida al cambiar de modo, de carpeta o de MCP, o al cerrar Agents.
+   * Se olvida al cambiar de modo, de carpeta, de MCP o de workspace, y al cerrar Argos.
    */
-  permitidas = new Map<string, string>();
+  permitidas = sesion.permitidas;
+  /** Modo elegido en cada conversación. Se conserva hasta que se elija otro. */
+  modosElegidos: Record<string, string> = {};
   /** Un permiso vale para este modo, esta carpeta y este uso de MCP, no para más. */
   permisoDe(o: { modo: string; sub: string; mcp: boolean }) {
     return JSON.stringify([o.modo, o.sub, o.mcp]);
@@ -345,6 +356,8 @@ export abstract class Control {
   alternarMcp(s: Chat) {
     this.permitidas.delete(s.id);
     this.op(s).mcp = !this.op(s).mcp;
+    if (this.op(s).mcp) sesion.mcp.add(s.id);
+    else sesion.mcp.delete(s.id);
   }
   ponerCarpeta(s: Chat, ruta: string) {
     if (this.op(s).sub === ruta) return;
@@ -354,6 +367,8 @@ export abstract class Control {
   ponerModo(s: Chat, modo: string) {
     if (this.op(s).modo !== modo) this.permitidas.delete(s.id);
     this.op(s).modo = modo;
+    this.modosElegidos[s.id] = modo;
+    this.recordar();
   }
   solicitar(s: Chat, texto: string, permiso: string) {
     // En la oficina, el agente se acerca al escritorio a pedir permiso.
@@ -516,11 +531,11 @@ export abstract class Control {
     return (this.opciones[s.id] ??= {
       ...defecto(),
       ...s.opciones,
-      mcp: false,
+      mcp: sesion.mcp.has(s.id),
       modo:
-        s.opciones?.modo === "Implementar" || s.opciones?.modo === COMPLETO
-          ? "Consultar"
-          : s.opciones?.modo || "Consultar",
+        [this.modosElegidos[s.id], s.opciones?.modo].find(
+          (m) => !!m && this.modos(s).includes(m),
+        ) ?? "Consultar",
     });
   }
   modelo(s: Chat) {
@@ -553,6 +568,7 @@ export abstract class Control {
           nombres: this.nombres,
           titulosClaude: this.titulosClaude,
           retorno: this.retorno,
+          modos: this.modosElegidos,
           alertas: this.alertas,
         }),
       );
@@ -562,7 +578,12 @@ export abstract class Control {
   }
   reset() {
     for (const sol of this.solicitudes()) this.decidir(sol.id, false);
-    this.permitidas.clear();
+    const ws = this.ws()?.id;
+    if (ws && ws !== sesion.workspace) {
+      sesion.workspace = ws;
+      sesion.permitidas.clear();
+      sesion.mcp.clear();
+    }
     this.renombrando.set("");
     this.epoca++;
     this.archivadas.set(false);
@@ -593,6 +614,7 @@ export abstract class Control {
     this.nombres = cfg?.nombres || {};
     this.titulosClaude = cfg?.titulosClaude || {};
     this.retorno = cfg?.retorno ?? true;
+    this.modosElegidos = cfg?.modos || {};
     this.alertas = cfg?.alertas ?? true;
     if (this.ws()) {
       void this.consultar("Codex");

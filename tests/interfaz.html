@@ -868,10 +868,40 @@
       await pulsar(".ag-info button","Permitir en esta conversación");
       await enviar("Otra vez con MCP");
       igual([!!q(".ag-wait"),chats[0].mensajes.length],[false,12],"MCP permitido en la conversación");
+      // Salir de Agents y volver conserva el modo, MCP y el permiso.
+      await montar();
+      igual(modo().classList.contains("completo"),true,"Conservar Acceso completo");
+      await enviar("De vuelta");
+      igual([!!q(".ag-wait"),chats[0].mensajes.length],[false,14],"Conservar el permiso al volver");
+      // Al reabrir Argos el módulo se carga de cero: queda el modo, pero no el permiso ni MCP.
+      const otro=document.createElement("iframe");
+      otro.style.cssText="width:1200px;height:700px";
+      otro.srcdoc='<body class="marco"><script src="'+new URL("../ui/dist/browser/main.js",location.href)+'"></'+'script>';
+      const listo=new Promise(r=>otro.onload=r);
+      document.body.append(otro);
+      await listo;
+      const doc=otro.contentDocument, nuevo=doc.createElement("argos-agents");
+      nuevo.argos=el.argos;
+      doc.body.append(nuevo);
+      await wait();await wait();await wait();
+      igual(doc.querySelector('[aria-label^="Modo: "]').classList.contains("completo"),true,"El modo sigue al reabrir Argos");
+      igual(doc.querySelector(".ag-saldo + small").textContent,"CLI local","MCP apagado al reabrir Argos");
+      const texto=doc.querySelector("textarea");
+      texto.value="Tras reabrir";
+      texto.dispatchEvent(new Event("input"));
+      await wait();
+      doc.querySelector(".send").click();
+      await wait();
+      igual([!!doc.querySelector(".ag-wait"),chats[0].mensajes.length],[true,14],"Al reabrir Argos vuelve a preguntar");
+      nuevo.remove();
+      otro.remove();
+      await montar();
       await mcp();
       await click('[aria-label^="Modo: "]');
       await pulsar(".popup button","Consultar");
       igual(modo().classList.contains("completo"),false,"Volver a Consultar");
+      await montar();
+      igual(modo().classList.contains("completo"),false,"Conservar Consultar");
       // Varias imágenes en un mensaje: se ven antes de enviarlas y después, con él.
       const png=Uint8Array.from(atob((await invocarOriginal("imagenGenerada")).split(",")[1]),c=>c.charCodeAt(0));
       const elegidas=new DataTransfer();

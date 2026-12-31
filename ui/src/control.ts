@@ -13,6 +13,13 @@ export interface Opciones {
   agente: string;
   coordinar: boolean;
 }
+/** Lo que ocupa una conversación en su CLI. */
+export interface Tamano {
+  /** Cero justo después de compactar. */
+  tokens: number;
+  /** Máximo del modelo; cero si no se conoce. */
+  ventana: number;
+}
 /** Mensaje en espera que no escribió la persona en ese cuadro. */
 export interface EnCola {
   texto: string;
@@ -42,7 +49,15 @@ export interface Chat {
   hilo?: string;
   opciones?: Opciones;
   actividad?: string[];
-  uso?: { input_tokens: number; output_tokens: number };
+  uso?: {
+    input_tokens: number;
+    output_tokens: number;
+    /** Claude los cuenta aparte; en Codex, los releídos van dentro de la entrada. */
+    cache_creation_input_tokens?: number;
+    cache_read_input_tokens?: number;
+    cached_input_tokens?: number;
+  };
+  contexto?: Tamano | null;
 }
 interface Cuenta {
   modelos: {
@@ -247,6 +262,54 @@ export abstract class Control {
       : this.textoCola(t);
   }
   vivos = signal<Record<string, string[]>>({});
+  /** Tamaño durante el turno, o leído del registro si la conversación aún no lo guarda. */
+  tamanos = signal<Record<string, Tamano>>({});
+  compactar = signal(this.api.ajustes.leer<string>("compactar") ?? "150 mil");
+  /** Tokens a partir de los que se compacta sola; cero, lo que decida la CLI. */
+  limite() {
+    return (parseInt(this.compactar()) || 0) * 1000;
+  }
+  contexto(s: Chat) {
+    return this.externo(s.agente) ? undefined : (this.tamanos()[s.id] ?? s.contexto ?? undefined);
+  }
+  /** Ya cuesta bastante más que una conversación nueva. */
+  pesada(s: Chat) {
+    return (this.contexto(s)?.tokens ?? 0) >= 100_000;
+  }
+  miles(n: number) {
+    return n >= 1_000_000
+      ? (n / 1_000_000).toLocaleString("es", { maximumFractionDigits: 1 }) + " M"
+      : n >= 1000
+        ? Math.round(n / 1000) + " mil"
+        : String(n);
+  }
+  /** Lo nuevo cuenta entero en la cuota; lo releído, mucho menos. */
+  gasto(s: Chat) {
+    const u = s.uso;
+    if (!u) return;
+    const releidos = u.cache_read_input_tokens ?? u.cached_input_tokens ?? 0;
+    const entrada = u.input_tokens + (u.cache_creation_input_tokens ?? 0);
+    return {
+      nuevos: u.cached_input_tokens === undefined ? entrada : Math.max(0, entrada - releidos),
+      releidos,
+      escritos: u.output_tokens,
+    };
+  }
+  puedeCompactar(s: Chat) {
+    return s.agente === "Claude" && !!s.hilo && !s.ocupado && !this.pendientes.has(s.id) && this.contexto(s)?.tokens !== 0;
+  }
+  async compactarYa(s: Chat) {
+    this.menu.set("");
+    await this.enviar(s, "/compact", false);
+  }
+  /** Mismo agente, modelo, modo y carpeta, sin lo hablado aquí. */
+  otraConversacion(s: Chat) {
+    const n = this.crear(s.agente);
+    this.modelos[n.id] = this.modelo(s);
+    this.op(n).esfuerzo = this.op(s).esfuerzo;
+    this.op(n).sub = this.op(s).sub;
+    this.ponerModo(n, this.op(s).modo);
+  }
   datos = signal<Partial<Record<Agent, Cuenta>>>({});
   estado = signal<Partial<Record<Agent, string>>>({});
   archivadas = signal(false);
@@ -614,6 +677,7 @@ export abstract class Control {
     this.avances.set({});
     this.monitor.set([]);
     this.vivos.set({});
+    this.tamanos.set({});
     this.datos.set({});
     this.estado.set({});
     this.avisos.set([]);

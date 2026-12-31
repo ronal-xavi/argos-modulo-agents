@@ -783,6 +783,31 @@
       principal.ocupado=false;
       await terminar(principal);
       igual(principal.mensajes.length,inicial+6,"Retorno al terminar el orquestador");
+      // Tamaño de la conversación: en vivo, guardado y con aviso.
+      const campo=()=>jefe().querySelector(".ag-contexto");
+      igual(!!campo(),false,"Sin dato no hay campo");
+      principal.ocupado=true;
+      await terminar(principal);
+      eventos.contexto({workspace:"demo",id:"jefe",contexto:{tokens:236400,ventana:0}});
+      await wait();
+      igual([campo().textContent.trim(),campo().classList.contains("pesada")],["Contexto · 236 mil",true],"Contexto en vivo");
+      principal.ocupado=false;
+      Object.assign(principal,{hilo:"h",contexto:{tokens:42000,ventana:1000000},uso:{input_tokens:3,cache_creation_input_tokens:1997,cache_read_input_tokens:90000,output_tokens:800}});
+      await terminar(principal);
+      igual([campo().textContent.trim(),campo().classList.contains("pesada")],["Contexto · 42 mil",false],"Contexto guardado");
+      campo().click(); await wait();
+      const medida=jefe().querySelector(".ag-medida").textContent.replace(/\s+/g," ");
+      igual(["de 1 M","150 mil","2 mil nuevos","90 mil releídos","800 escritos"].filter(t=>!medida.includes(t)),[],"Detalle del contexto");
+      const invocarPrevio=el.argos.invocar; let compactado;
+      el.argos.invocar=async(m,t)=>{ if(m==="enviar"){ compactado=t; return; } return invocarPrevio(m,t); };
+      await pulsar(".popup button","Compactar ahora");
+      igual([compactado.texto,compactado.autorizado,compactado.opciones.modo,compactado.opciones.compactar],["/compact",false,"Consultar",150000],"Compactar sin pedir permiso");
+      oyentes.compactar("Sin límite");
+      await enviarMencion("hola"); 
+      igual(compactado.opciones.compactar,0,"Sin límite");
+      oyentes.compactar("150 mil");
+      el.argos.invocar=invocarPrevio;
+      const area=jefe().querySelector(".ag-compose textarea"); area.value=""; area.dispatchEvent(new Event("input",{bubbles:true}));
       // Un turno que falla no reparte nada, y sin mención no se envían encargos.
       await enviarMencion("@codex otra vez");
       principal.fallo="Cancelado";
@@ -790,10 +815,11 @@
       principal.fallo=null;
       igual(hijo.mensajes.length,4,"Turno fallido sin encargo");
       const antiguo=principal.mensajes.length;
-      principal.mensajes.push("Informe de Codex · revisa esto\n**Listo**","Vale");
+      principal.mensajes.push("Informe de Codex · revisa esto\n**Listo**","Vale","This session is being continued from a previous conversation that ran out of context.","Sigo");
       await montar();
-      igual(principal.mensajes.length,antiguo+2,"Nada se envía al volver");
-      igual(fichas().at(-1).querySelector("strong").textContent,"Listo","Informes de versiones anteriores con formato");
+      igual(principal.mensajes.length,antiguo+4,"Nada se envía al volver");
+      igual(fichas().at(-1).querySelector("b").textContent,"Conversación compactada","Resumen plegado");
+      igual(fichas().at(-2).querySelector("strong").textContent,"Listo","Informes de versiones anteriores con formato");
       const escribirAlias=async texto=>{
         const campo=jefe().querySelector(".ag-compose textarea");
         campo.value=texto;

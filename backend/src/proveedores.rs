@@ -515,6 +515,7 @@ pub fn importar(c: &Contexto, p: Consulta) -> Result<String, Error> {
                 fallo: None,
                 opciones: Opciones::default(),
                 uso: Value::Null,
+                contexto: None,
                 actividad: vec![],
                 imagenes: HashMap::new(),
                 adjuntas: HashMap::new(),
@@ -693,7 +694,7 @@ fn completar(copia: &[String], nueva: &[String]) -> Option<(Vec<String>, Vec<usi
 fn dentro(cwd: &Value, dir: &Path) -> bool {
     cwd.as_str().is_some_and(|c| Path::new(c).starts_with(dir))
 }
-fn proyecto_claude(dir: &Path) -> Result<PathBuf, Error> {
+pub(super) fn proyecto_claude(dir: &Path) -> Result<PathBuf, Error> {
     let clave = dir
         .to_string_lossy()
         .chars()

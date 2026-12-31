@@ -1,4 +1,4 @@
-# Agents 0.7.9 para Argos Core
+# Agents 0.7.10 para Argos Core
 
 Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 
@@ -32,6 +32,14 @@ En Codex, Archivar y Restaurar mueven el hilo entre Activas y Archivadas mediant
 - En Permisos, elige un directorio dentro del workspace antes del primer turno. Crear worktree genera una rama argos/<id> desde HEAD en un directorio nuevo. No copia archivos modificados sin commit ni integra cambios automáticamente. Cambios muestra el estado de Git y el diff local completo de archivos rastreados frente a HEAD, incluidos cambios previos. Los archivos protegidos se excluyen del diff.
 - Escribe / para abrir los comandos del módulo y ver referencias a los recursos locales. Los comandos propios de Claude dependen de su soporte en ejecución no interactiva. Skills permite crear y editar SKILL.md en .agents/skills o .claude/skills. Los recursos personales solo se referencian. Prompts admite las variables {{workspace}} y {{agente}}.
 - Activar MCP habilita la configuración de la CLI para ese turno y requiere confirmación. Codex muestra los servidores configurados. No se guardan credenciales MCP en Agents.
+
+## Contexto y cuota
+
+En cada paso, el agente relee la conversación entera. Por eso una conversación larga gasta más cuota que una nueva, aunque el mensaje sea corto. El campo **Contexto** muestra cuántos tokens ocupa, según informa la CLI. Está disponible con Claude y Codex.
+
+**Configuración › Agents › Compactar las conversaciones al llegar a** fija el tamaño a partir del que la CLI resume lo anterior y continúa: 150, 200 o 300 mil tokens, o sin límite. Claude compacta un poco antes de alcanzarlo. El resumen puede perder detalles, pero los mensajes se conservan en Agents. Con Claude también puedes compactar a mano desde Contexto o con `/compact`.
+
+Para gastar menos, abre una conversación por tema y evita cambiar de modelo a mitad de una larga, porque se vuelve a cargar entera.
 
 ## Orquestación
 

@@ -1752,6 +1752,34 @@ button.primary {
   padding: 3px 12px;
 }
 
+/* Tamaño de la conversación. */
+.ag-root .ag-contexto {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ag-root .ag-contexto.pesada b {
+  color: var(--warn);
+}
+.ag-medida progress {
+  display: block;
+  width: calc(100% - 18px);
+  margin: 0 9px;
+  accent-color: var(--accent);
+}
+.ag-root .ag-medida ~ button {
+  display: grid;
+  gap: 1px;
+  height: auto;
+  padding: 7px 9px;
+  color: var(--fg);
+}
+.ag-root .ag-medida ~ button:disabled {
+  opacity: 0.5;
+}
+.ag-medida ~ button small {
+  color: var(--muted);
+}
+
 /* Mientras trabaja, el icono del agente gira; el de Codex y OpenCode, que tienen arriba y abajo, late. */
 @keyframes ag-girar {
   to {

@@ -110,9 +110,11 @@ export function informesDe(mensaje: string): Informe[] {
   const v = /^Informe de (Codex|Claude|Gemini|OpenCode) · (.*)\n([\s\S]*)$/.exec(mensaje);
   return v ? [{ de: v[1], chat: "", titulo: v[2], texto: v[3] }] : [];
 }
-/** El mensaje lo puso Argos de parte de otro agente: no se muestra como escrito por la persona. */
+/** Así empieza el resumen que Claude deja en su registro al compactar. */
+const RESUMEN = "This session is being continued from a previous conversation";
+/** El mensaje lo puso Argos de parte de otro agente, o la CLI: no se muestra como escrito por la persona. */
 export function deAgente(mensaje: string) {
-  return mensaje.startsWith(DELEGADA) || informesDe(mensaje).length > 0;
+  return mensaje.startsWith(DELEGADA) || mensaje.startsWith(RESUMEN) || informesDe(mensaje).length > 0;
 }
 
 interface Ficha {
@@ -169,11 +171,14 @@ export class Mensaje {
 
   recibido = computed(() => this.indice() >= 0 && this.indice() % 2 === 0);
   mensaje = computed(() =>
-    !this.recibido() ? "Ver encargo" : this.contenido().startsWith(DELEGADA) ? "Encargo" : "Ver informe",
+    this.contenido().startsWith(RESUMEN)
+      ? "Ver resumen"
+      : !this.recibido() ? "Ver encargo" : this.contenido().startsWith(DELEGADA) ? "Encargo" : "Ver informe",
   );
   partes = computed<(string | Encargo | Informe)[]>(() => {
     const t = this.contenido();
     if (!this.recibido()) return tramos(t);
+    if (t.startsWith(RESUMEN)) return [{ de: "Claude", chat: "", titulo: "", texto: t }];
     return t.startsWith(DELEGADA)
       ? [{ de: "", chat: this.chat().padre || "", titulo: "", texto: t.slice(DELEGADA.length) }]
       : informesDe(t);
@@ -189,6 +194,13 @@ export class Mensaje {
       logo: panel.logos[a as Chat["agente"]] || "aa-branch",
     });
     if ("de" in p) {
+      if (p.texto.startsWith(RESUMEN))
+        return {
+          ...logo(p.de),
+          titulo: "Conversación compactada",
+          detalle: "Claude sigue a partir de un resumen de lo anterior",
+          texto: p.texto,
+        };
       const otro = panel.porId().get(p.chat);
       if (this.contenido().startsWith(DELEGADA))
         return {

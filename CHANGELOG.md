@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.7.10
+
+- Nuevo campo **Contexto** en el cuadro de escribir: cuántos tokens ocupa la conversación, que el agente relee en cada paso. Con Claude se actualiza mientras trabaja y con Codex al terminar cada respuesta. Cambia de color a partir de 100.000. Al pulsarlo se ve el gasto del último turno y se puede empezar otra conversación o, con Claude, compactar. Funciona con Claude y Codex, también en las conversaciones que ya tenías.
+- Las conversaciones se compactan solas al acercarse a 150.000 tokens. Antes podían pasar de 350.000. El límite se elige en Configuración › Agents. Compactar resume lo anterior, así que puede perderse algún detalle; los mensajes siguen a la vista.
+- Los encargos a otros agentes ocupan menos: las instrucciones son más cortas y se pide un informe breve, sin código copiado.
+- Al elegir modelo en una conversación larga, Agents avisa de que cambiarlo la vuelve a cargar entera.
+- Compactar ya no pide permiso, aunque la conversación esté en Implementar o Acceso completo.
+- El resumen que deja Claude al compactar se ve plegado, no como un mensaje tuyo.
+
 ## 0.7.9
 
 - Al mencionar a otro agente con `@`, tu mensaje ya no le llega tal cual. Lo recibe el agente con el que hablas, que redacta un encargo completo con el contexto de la conversación. Argos abre el subagente y se lo entrega. Funciona igual desde Claude, Codex, Gemini y OpenCode, y también en el primer mensaje.

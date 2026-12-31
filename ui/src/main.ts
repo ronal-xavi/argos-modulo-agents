@@ -17,7 +17,7 @@ import {
 import { registrarModulo } from "@argos/ui";
 
 import { NgTemplateOutlet } from "@angular/common";
-import { Chat, Agent, COMPLETO } from "./control";
+import { Chat, Agent, COMPLETO, Tamano } from "./control";
 import { Oficina } from "./oficina/oficina";
 import { leerPreferencias } from "./oficina/preferencias";
 import { Equipo } from "./equipo";
@@ -241,6 +241,9 @@ class Agents extends Equipo {
       this.api.ajustes.alCambiar("ancho", (v) =>
         this.columna.set(String(v ?? "Amplio")),
       ),
+      this.api.ajustes.alCambiar("compactar", (v) =>
+        this.compactar.set(String(v ?? "150 mil")),
+      ),
       this.api.ajustes.alCambiar("letra", (v) =>
         this.tamano.set(String(v ?? "Normal")),
       ),
@@ -268,6 +271,13 @@ class Agents extends Equipo {
         };
         if (workspace === this.ws()?.id)
           this.vivos.update((v) => ({ ...v, [id]: [...(v[id] || []), paso] }));
+      }),
+      this.api.escuchar("contexto", (ev) => {
+        const { workspace, id, contexto } = ev as { workspace: string; id: string; contexto: Tamano };
+        if (workspace !== this.ws()?.id) return;
+        const chat = this.porId().get(id);
+        const ventana = contexto.ventana || (chat && this.contexto(chat)?.ventana) || 0;
+        this.tamanos.update((v) => ({ ...v, [id]: { ...contexto, ventana } }));
       }),
       this.api.escuchar("danada", (ev) => {
         const { workspace, archivo } = ev as {
@@ -309,9 +319,26 @@ class Agents extends Equipo {
     // Las respuestas anteriores a este cuadro lo recuperan al ver su conversación.
     effect(() => {
       const s = this.porId().get(this.seleccion());
-      if (s) untracked(() => void this.recuperarCambios(s));
+      if (s)
+        untracked(() => {
+          void this.recuperarCambios(s);
+          void this.medir(s);
+        });
     });
     this.cargar();
+  }
+  private medidos = new Set<string>();
+  /** Las conversaciones anteriores a este dato lo toman del registro de su CLI. */
+  private async medir(s: Chat) {
+    if (s.contexto || !s.hilo || s.ocupado || this.externo(s.agente) || this.medidos.has(s.id)) return;
+    this.medidos.add(s.id);
+    const e = this.epoca;
+    try {
+      const t = await this.api.invocar<Tamano | null>("contexto", { id: s.id });
+      if (t && e === this.epoca) this.tamanos.update((v) => ({ ...v, [s.id]: t }));
+    } catch {
+      // Es un dato de más: sin él, la conversación funciona igual.
+    }
   }
   private cambiosPedidos = new Set<string>();
   private async recuperarCambios(s: Chat) {
@@ -384,6 +411,15 @@ class Agents extends Equipo {
       // Deshacer cambios o terminar una respuesta no mueve a quien subió a leer.
       const seguir = this.cargando() || this.alFinal(fin ?? this.seleccion());
       this.chats.set([...nuevos, ...lista]);
+      // Terminado el turno, manda lo guardado.
+      this.tamanos.update((v) =>
+        Object.fromEntries(
+          Object.entries(v).filter(([id]) => {
+            const s = lista.find((c) => c.id === id);
+            return s && (s.ocupado || !s.contexto);
+          }),
+        ),
+      );
       if (this.cargando()) {
         // Recuperar abre la última conversación, que cerraría la oficina.
         const { abierta } = leerPreferencias();
@@ -540,7 +576,9 @@ class Agents extends Equipo {
       ...this.op(s),
       sintesis,
       encargar: [...encargar.values()],
-      ...(sintesis
+      compactar: this.externo(s.agente) ? 0 : this.limite(),
+      // Leer un informe o compactar no necesita editar, así que tampoco pide permiso.
+      ...(sintesis || (s.agente === "Claude" && /^\/compact\b/.test(texto))
         ? { modo: "Consultar", mcp: false, coordinar: false, agente: "" }
         : {}),
       destinos:

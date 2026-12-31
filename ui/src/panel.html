@@ -424,10 +424,10 @@
         ><small>Renueva {{ fecha(q.reinicio) }}</small>
         } @empty {
         <p>El proveedor no ha informado las cuotas.</p>
-        } @if (s.uso) {
+        } @if (gasto(s); as g) {
         <p>
-          Último turno · {{ s.uso.input_tokens }} tokens de entrada · {{
-          s.uso.output_tokens }} de salida
+          Último turno · {{ miles(g.nuevos) }} tokens nuevos · {{
+          miles(g.releidos) }} releídos · {{ miles(g.escritos) }} escritos
         </p>
         }
         <button (click)="consultar(s.agente, true)">
@@ -1188,7 +1188,35 @@
             <button (click)="mencionar(s,'/delegar '+a)">＋ {{nombre(a)}}</button>
           }
           }
-          } @case ("Modelo") { @if (s.agente === "Gemini") {
+          } @case ("Contexto") { @if (contexto(s); as c) {
+          <div class="ag-medida">
+            <p><b>{{ c.tokens ? miles(c.tokens) + " tokens" : "Recién compactada" }}</b>
+              @if (c.ventana) { de {{ miles(c.ventana) }} que admite el modelo }</p>
+            <progress [max]="limite() || c.ventana || c.tokens" [value]="c.tokens"></progress>
+            <p>
+              El agente los relee en cada paso: cuanto más larga, más cuota gasta.
+              @if (limite() && c.tokens >= limite()) { Ya pasó de {{ miles(limite()) }}: se compactará con tu próximo mensaje. }
+              @else if (limite()) { Al acercarse a {{ miles(limite()) }} se compacta sola. }
+              @else { No tiene límite, así que solo se compacta cuando lo decide la CLI. }
+              Se cambia en Configuración › Agents.
+            </p>
+            @if (gasto(s); as g) {
+            <p>Último turno · {{ miles(g.nuevos) }} nuevos · {{ miles(g.releidos) }} releídos · {{ miles(g.escritos) }} escritos</p>
+            }
+          </div>
+          @if (s.agente === "Claude") {
+          <button [disabled]="!puedeCompactar(s)" (click)="compactarYa(s)">
+            Compactar ahora<small>Resume lo hablado y sigue aquí</small>
+          </button>
+          }
+          @if (!s.padre) {
+          <button (click)="otraConversacion(s)">
+            Empezar otra conversación<small>Lo mejor para cambiar de tema</small>
+          </button>
+          } }
+          } @case ("Modelo") { @if (pesada(s)) {
+          <p>Cambiar de modelo vuelve a cargar entera esta conversación: {{ miles(contexto(s)!.tokens) }} tokens.</p>
+          } @if (s.agente === "Gemini") {
           <p>Usa el modelo predeterminado o escribe su identificador.</p>
           }
           <button [class.chosen]="!modelo(s)" (click)="elegir(s, '')">
@@ -1322,6 +1350,11 @@
           </button>
           }
           <span class="grow"></span>
+          @if (contexto(s); as c) {
+          <button class="ag-contexto" [class.pesada]="pesada(s)" title="Lo que el agente relee en cada paso" (click)="alternar('Contexto')">
+            Contexto · <b>{{ c.tokens ? miles(c.tokens) : "Compactado" }}</b>
+          </button>
+          }
           <button (click)="mostrar('Cola', s)">
             <svg aria-hidden="true"><use href="#aa-mod_logs" /></svg>Cola @if
             (cola[s.id]?.length) { · {{ cola[s.id].length }} }

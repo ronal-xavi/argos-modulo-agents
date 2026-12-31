@@ -517,6 +517,7 @@ pub fn importar(c: &Contexto, p: Consulta) -> Result<String, Error> {
                 actividad: vec![],
                 imagenes: HashMap::new(),
                 adjuntas: HashMap::new(),
+                cambios: HashMap::new(),
             },
         )?
     }
@@ -792,11 +793,26 @@ mod copias {
     fn intercala_lo_que_falta_y_conserva_los_turnos_de_agents() {
         let copia = v(&["hola", "uno", "por que?", "final", "/compact", "Listo"]);
         let nueva = v(&[
-            "hola", "uno\ndos", "si", "publicado", "por que?", "leo\nfinal", "despues", "ok",
+            "hola",
+            "uno\ndos",
+            "si",
+            "publicado",
+            "por que?",
+            "leo\nfinal",
+            "despues",
+            "ok",
         ]);
         let completa = v(&[
-            "hola", "uno\ndos", "si", "publicado", "por que?", "final", "/compact", "Listo",
-            "despues", "ok",
+            "hola",
+            "uno\ndos",
+            "si",
+            "publicado",
+            "por que?",
+            "final",
+            "/compact",
+            "Listo",
+            "despues",
+            "ok",
         ]);
         assert_eq!(
             completar(&copia, &nueva),
@@ -808,7 +824,10 @@ mod copias {
     #[test]
     fn no_toca_una_copia_que_no_reconoce() {
         let nueva = v(&["hola", "uno", "otra", "cosa"]);
-        assert_eq!(completar(&v(&["hola", "uno", "propio", "mío"]), &nueva), None);
+        assert_eq!(
+            completar(&v(&["hola", "uno", "propio", "mío"]), &nueva),
+            None
+        );
     }
 }
 

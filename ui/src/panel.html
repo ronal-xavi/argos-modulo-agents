@@ -29,9 +29,6 @@
     <symbol id="aa-ag-ampliar" viewBox="0 0 24 24">
       <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />
     </symbol>
-    <symbol id="aa-ag-pause" viewBox="0 0 24 24">
-      <path d="M8 5v14M16 5v14" stroke-width="4" />
-    </symbol>
     <symbol id="aa-ag-codex" viewBox="0 0 24 24">
       <path d="M6 19a5 5 0 0 1-1-9 7 7 0 0 1 14 0 5 5 0 0 1-1 9Z" />
       <path d="m8 10 3 3-3 3m5 0h3" />
@@ -201,14 +198,12 @@
             ><button class="primary" (click)="decidir(sol.id, true)">
               Permitir una vez
             </button>
-            @if (sol.carpeta !== undefined) {
             <button
-              title="No vuelve a preguntar hasta que cambies de modo o salgas de Agents"
+              title="No vuelve a preguntar hasta que cambies de modo, de carpeta o de MCP, o salgas de Agents"
               (click)="decidir(sol.id, true, true)"
             >
               Permitir en esta conversación
             </button>
-            }
           </div>
         </div>
         } @empty {
@@ -390,7 +385,7 @@
           Usar la configuración de la CLI puede habilitar herramientas externas
           y enviarles datos.
         </p>
-        <button [class.chosen]="op(s).mcp" (click)="op(s).mcp = !op(s).mcp">
+        <button [class.chosen]="op(s).mcp" (click)="alternarMcp(s)">
           {{ op(s).mcp ? "Desactivar" : "Habilitar" }} MCP para {{ s.agente }}
         </button>
         @if (s.agente === "Codex") {
@@ -558,8 +553,8 @@
         </p>
         } } @case ("Permisos") {
         <p>
-          Implementar y Acceso completo solicitan aprobación para cada turno.
-          Implementar se puede permitir para toda la conversación. El proveedor recibe el contenido que incluyas.
+          Implementar y Acceso completo piden permiso en cada turno, salvo que elijas «Permitir en esta conversación».
+          El proveedor recibe el contenido que incluyas.
         </p>
         @for (m of modos(s); track m) {
         <button
@@ -998,13 +993,6 @@
           </div>
         </details>
         }
-        @if (s.ocupado) {
-        <button (click)="pausa(s)">
-          @if (s.pausado) {
-          <svg aria-hidden="true"><use href="#aa-play" /></svg> Reanudar } @else
-          { <svg aria-hidden="true"><use href="#aa-ag-pause" /></svg> Pausar }
-        </button>
-        }
       </div>
       @if (estadoChat(s) === "Espera permiso") {
       <button class="ag-wait" (click)="mostrar('Aprobaciones', s)">
@@ -1087,6 +1075,8 @@
           } @else { <ag-md [texto]="m" /> }
           } @else {
           <small>Turno sin respuesta</small>
+          } @if (s.cambios?.[$index]; as c) {
+          <ag-cambios [idChat]="s.id" [cambios]="c" [abierto]="$last" />
           } } @for (archivo of s.imagenes?.[$index]; track archivo) {
           <ag-imagen [idChat]="s.id" [nombre]="archivo" />
           } } @if (s.imagenes?.['galeria']; as anteriores) {
@@ -1107,12 +1097,7 @@
           }
           @if (s.ocupado) { @if (avances()[s.id]) {
           <ag-md [texto]="avances()[s.id]" />
-          }
-          <p>
-            <i></i>
-            {{ vivos()[s.id]?.at(-1) || s.agente + " está trabajando…" }}
-          </p>
-          } @if (s.fallo) {
+          } } @if (s.fallo) {
           <p role="alert">{{ s.fallo }}</p>
           <button class="hint" (click)="notas[s.id] = s.mensajes.at(-2) || ''">
             Recuperar instrucción
@@ -1152,6 +1137,19 @@
         </div>
       </div>
 
+      @if (s.ocupado) {
+      <!-- Fuera de la conversación, para que se vea aunque no estés al final. -->
+      <div class="ag-trabajando" [class.quieto]="s.pausado">
+        <span [class]="'ag-logo ' + s.agente.toLowerCase()"
+          ><svg aria-hidden="true"><use [attr.href]="'#aa-' + logos[s.agente]" /></svg></span>
+        <b role="status">{{ s.pausado ? "En pausa" : nombre(s.agente) + " está trabajando…" }}</b>
+        @if (s.pausado) {
+        <button (click)="pausa(s)">Reanudar</button>
+        } @else if (vivos()[s.id]?.at(-1); as paso) {
+        <small [title]="paso">{{ paso }}</small>
+        }
+      </div>
+      }
       @if (avisoEquipo(); as aviso) {
         @if (aviso.padre===s.id) {
           <small class="equipo-aviso" role="status">{{aviso.texto}}</small>

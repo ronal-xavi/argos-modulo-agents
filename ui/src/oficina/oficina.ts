@@ -13,6 +13,7 @@ import {
   viewChild,
 } from "@angular/core";
 import type { Chat } from "../control";
+import { CambiosTurno } from "../cambios";
 import { ImagenGenerada } from "../imagen";
 import { Markdown } from "../markdown";
 import type { Pestanas } from "../pestanas";
@@ -45,7 +46,7 @@ const AFORO = 24;
 /** El equipo de agentes en una oficina de pixel art, con un chat ligero para cada uno. */
 @Component({
   selector: "ag-oficina",
-  imports: [ImagenGenerada, Markdown, Selector],
+  imports: [CambiosTurno, ImagenGenerada, Markdown, Selector],
   templateUrl: "./oficina.html",
   styleUrl: "./oficina.css",
   // El motor crea etiquetas y globos sin los atributos de Angular. Todo cuelga de ag-oficina.

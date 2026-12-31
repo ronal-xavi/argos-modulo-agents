@@ -37,6 +37,8 @@ elif 'exec' in args:
     if prompt=='editar':
         assert 'workspace-write' in args and 'model_reasoning_effort=high' in args and '--model' in args
     else: assert 'read-only' in args
+    if prompt=='archivos':
+        print(json.dumps(dict(type='item.completed',item=dict(type='file_change',status='completed',changes=[dict(path='uno.rs',kind='add'),dict(path='dos.rs',kind='update')]))))
     if prompt=='captura':
         ruta=next(a for a in args if a.startswith('--image=')).split('=',1)[1]
         assert 'resume' in args and '--image' not in args and sum(a.startswith('--image=') for a in args)==3
@@ -60,6 +62,14 @@ else:
         for op in ['--tools','--allowedTools']: assert args[args.index(op)+1]=='Read,Grep,Glob,Write,Edit,Bash'
     else:
         assert 'Read,Grep,Glob' in args
+    if prompt=='modificar':
+        def hecho(**r): print(json.dumps(dict(type='user',session_id=hilo,tool_use_result=r)))
+        base=os.getcwd()
+        hecho(filePath=base+'/src/a.txt',structuredPatch=[dict(oldStart=1,oldLines=2,newStart=1,newLines=3,lines=[' uno','-dos','+DOS','+tres'])])
+        hecho(filePath=base+'/src/a.txt',structuredPatch=[dict(oldStart=9,oldLines=1,newStart=10,newLines=1,lines=['-x','+y'])])
+        hecho(type='create',filePath=base+'/b.txt',content='x\\ny\\n',structuredPatch=[])
+        hecho(type='create',filePath=base+'/.env',content='CLAVE=secreta',structuredPatch=[])
+        hecho(type='text',file=dict(filePath=base+'/leido.txt'))
     if prompt in ('/compact','vacio'):
         print(json.dumps(dict(result='',session_id=hilo)))
         sys.exit()
@@ -149,6 +159,20 @@ else:
         assert len(nombres)==3 and all(rpc("imagenAdjunta",dict(id=chat["id"],nombre=n))==png for n in nombres)
         rpc("imagenAdjunta",dict(id=chat["id"],nombre="../"+chat["id"]+".json"),ok=False)
         rpc("imagenAdjunta",dict(id=chat["id"],nombre=nombres[0]),ws="otro",ok=False)
+    # Archivos modificados por cada respuesta, con sus líneas aparte.
+    rpc('enviar',dict(todo,texto='modificar',opciones={}));fin()
+    chat=ultimo();cambios=chat['cambios'][str(len(chat['mensajes'])-1)]
+    assert cambios['archivos']==[dict(ruta='src/a.txt',nuevo=False,mas=3,menos=2),dict(ruta='b.txt',nuevo=True,mas=2,menos=0),dict(ruta='.env',nuevo=True,mas=1,menos=0)],cambios
+    pedido=dict(id=todo['id'],registro=cambios['registro'])
+    lineas=rpc('cambiosTurno',pedido)
+    assert lineas[0]['diff']=='@@ -1,2 +1,3 @@\n uno\n-dos\n+DOS\n+tres\n@@ -9,1 +10,1 @@\n-x\n+y\n' and lineas[1]['diff']=='@@ -0,0 +1,2 @@\n+x\n+y\n',lineas
+    assert lineas[2]=={'diff':'','parcial':False,'protegido':True} and 'secreta' not in json.dumps(lineas)
+    rpc('cambiosTurno',dict(pedido,registro=0),ok=False);rpc('cambiosTurno',pedido,ws='otro',ok=False)
+    rpc('enviar',dict(todo,texto='hola',opciones={}));fin()
+    assert len(ultimo()['cambios'])==1
+    rpc('enviar',dict(padre,texto='archivos'));fin()
+    chat=next(x for x in rpc('listar') if x['id']==padre['id'])
+    assert chat['cambios'][str(len(chat['mensajes'])-1)]['archivos']==[dict(ruta='uno.rs',nuevo=True,mas=None,menos=None),dict(ruta='dos.rs',nuevo=False,mas=None,menos=None)]
     skill=dict(nombre="mi-skill",workspace="w",agente="Codex")
     contenido="---\nname: mi-skill\ndescription: Prueba\n---\nHola"
     rpc("skill",dict(skill,contenido=contenido),ok=False)
@@ -279,7 +303,7 @@ else:
     rpc('gestionarHistorial',dict(consulta,id=retirado['id'],local=True,accion='eliminar'),write=True)
     rpc('gestionarSubtarea',dict(sub,accion='eliminar',mensajes=len(mio(hija)['mensajes'])),write=True)
     assert not any(x['id']==hija['id'] for x in rpc('listar'))
-    assert [p.name for p in Path(tmp).glob('ws-*/*.adjuntos')]==[padre['id']+'.adjuntos']
+    assert {p.stem for p in Path(tmp).glob('ws-*/*.adjuntos')}=={padre['id'],todo['id']}
     assert mio(padre)['mensajes']
     # Un registro dañado no oculta los demás.
     total=len(rpc('listar'))

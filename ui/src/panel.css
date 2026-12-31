@@ -1769,3 +1769,51 @@ button.primary {
   padding: 10px;
 }
 .ag-root .ag-encargo > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Mientras trabaja, el icono del agente gira; el de Codex y OpenCode, que tienen arriba y abajo, late. */
+@keyframes ag-girar {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes ag-latir {
+  50% {
+    opacity: 0.35;
+  }
+}
+.ag-trabajando {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin: 8px max(var(--pad), calc(50% - var(--ancho, 1100px) / 2)) 0;
+  color: var(--muted);
+}
+.ag-trabajando b {
+  flex: none;
+  color: var(--fg);
+  font-weight: 500;
+}
+.ag-trabajando small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ag-root .ag-trabajando .ag-logo svg {
+  width: 20px;
+  height: 20px;
+  animation: ag-latir 1.6s ease-in-out infinite;
+}
+.ag-root .ag-trabajando .ag-logo:is(.claude, .gemini) svg {
+  animation: ag-girar 2.4s linear infinite;
+}
+.ag-root .ag-trabajando.quieto .ag-logo svg {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ag-root .ag-trabajando:not(.quieto) .ag-logo svg {
+    animation: ag-latir 1.6s ease-in-out infinite;
+  }
+}

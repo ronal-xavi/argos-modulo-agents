@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.7.3
+
+- Debajo de cada respuesta aparecen los archivos que modificó, con las líneas añadidas y quitadas. Al pulsar un archivo se ven sus cambios en color. Queda guardado en cada respuesta y funciona en cualquier carpeta, también si es otro repositorio.
+- Con Codex se muestran solo los nombres. Lo que cambie un comando de la terminal no aparece. De los archivos protegidos, como `.env`, no se guardan las líneas.
+- «Permitir en esta conversación» aparece siempre que Agents pide permiso, también en Acceso completo, con MCP y con las CLI externas. Dura hasta que cambies de modo, de carpeta, de workspace o de MCP, o salgas de Agents. En Acceso completo significa que Claude puede ejecutar cualquier comando en esa conversación sin preguntarte.
+- Mientras el agente trabaja, su icono gira encima del cuadro de escribir, junto a lo que está haciendo. Antes el aviso quedaba al final de la conversación y no se veía.
+- La conversación baja sola con el texto nuevo si estás al final. Si has subido a leer, no se mueve.
+- Se quita el botón Pausar de la cabecera: para detener un turno está el botón del cuadro de escribir. Los subagentes se siguen pausando desde Equipo.
+
 ## 0.7.2
 
 - Nuevo modo Acceso completo para Claude: lee, edita y usa la terminal, así que puede compilar, probar y publicar. Pide permiso en cada turno, se distingue por su color y vuelve a Consultar al reiniciar Agents. Cada turno puede durar hasta una hora.

@@ -7,7 +7,9 @@
   :root :is(input:not([type="file"]), textarea, select):focus-visible {
     outline: 2px solid var(--accent);
   }
+  /* El módulo ocupa el alto de su contenedor, como en el Core. */
   body {
+    height: 94vh;
     --panel: #181e26;
     --win: #10151b;
     --accent: #79e3c5;
@@ -18,10 +20,6 @@
     --f-mono: monospace;
     --sel: #233635;
     --on-accent: black;
-  }
-  argos-agents {
-    display: block;
-    height: 94vh;
   }
 </style>
 <body class="marco" data-theme="dark">
@@ -813,6 +811,11 @@
           chats=chats.map(c=>c.id!==t.id?c:{...c,adjuntas:{[c.mensajes.length]:t.imagenes.map((_,i)=>i+".png")},mensajes:[...c.mensajes,t.texto,"Vistas"]});
           return;
         }
+        if(m==="enviar"){
+          if(!t.autorizado) throw Error("Turno sin autorizar");
+          chats=chats.map(c=>c.id!==t.id?c:{...c,mensajes:[...c.mensajes,t.texto,"Hecho"]});
+          return;
+        }
         return invocarOriginal(m,t);
       };
       chats=[];
@@ -841,13 +844,31 @@
       igual(modo().classList.contains("completo"),true,"Aviso de Acceso completo");
       await enviar("Publica todo");
       igual(q(".ag-info").textContent.includes("cualquier comando en la terminal"),true,"Explicar Acceso completo");
-      igual(q(".ag-info").textContent.includes("Permitir en esta conversación"),false,"Acceso completo pregunta siempre");
+      igual(q(".ag-info").textContent.includes("Permitir en esta conversación"),true,"Ofrecer el permiso de la conversación");
       await pulsar(".ag-info button","Denegar");
       igual(chats[0].mensajes.length,4,"Acceso completo denegado");
       await enviar("Segundo turno de terminal");
       igual(!!q(".ag-wait"),true,"Acceso completo vuelve a pedir permiso");
       await pulsar(".ag-info button","Denegar");
       igual(chats[0].mensajes.length,4,"Segundo turno denegado");
+      await enviar("Permitido desde aquí");
+      await pulsar(".ag-info button","Permitir en esta conversación");
+      await enviar("Sin preguntar");
+      igual([!!q(".ag-wait"),chats[0].mensajes.length],[false,8],"Acceso completo permitido en la conversación");
+      // Ampliar el alcance con MCP vuelve a preguntar.
+      const mcp=async()=>{
+        await click(".ag-saldo");
+        if(!q(".ax-tabs")) await pulsar("button","Herramientas");
+        await pulsar(".ag-content button, .ax-tabs button","MCP");
+        await pulsar(".ag-content button","MCP para Claude");
+      };
+      await mcp();
+      await enviar("Con MCP");
+      igual([!!q(".ag-wait"),chats[0].mensajes.length],[true,8],"MCP necesita su propio permiso");
+      await pulsar(".ag-info button","Permitir en esta conversación");
+      await enviar("Otra vez con MCP");
+      igual([!!q(".ag-wait"),chats[0].mensajes.length],[false,12],"MCP permitido en la conversación");
+      await mcp();
       await click('[aria-label^="Modo: "]');
       await pulsar(".popup button","Consultar");
       igual(modo().classList.contains("completo"),false,"Volver a Consultar");
@@ -858,7 +879,8 @@
       const selector=q('[data-chat="cli"] input[type=file]');
       selector.files=elegidas.files;
       selector.dispatchEvent(new Event("change"));
-      for(let i=0;i<20 && document.querySelectorAll(".ag-adjuntos img").length<4;i++) await wait();
+      // Leer una imagen ocurre fuera del tiempo virtual: se espera con otra lectura real.
+      for(let i=0;i<200 && document.querySelectorAll(".ag-adjuntos img").length<4;i++){ await createImageBitmap(new Blob([png])); await wait(); }
       igual(document.querySelectorAll(".ag-adjuntos img").length,4,"Adjuntar varias imágenes");
       await click(".ag-adjuntos button");
       igual(document.querySelectorAll(".ag-adjuntos img").length,3,"Quitar una imagen");
@@ -866,6 +888,62 @@
       await wait();
       igual(document.querySelectorAll(".ag-enviadas img").length,3,"Imágenes en el mensaje enviado");
       igual(!!q(".ag-adjuntos"),false,"Borrador sin imágenes tras enviar");
+      // Mientras trabaja se ve siempre, aunque la conversación no esté al final.
+      const poner=async cambio=>{
+        chats=chats.map(c=>c.id!=="cli"?c:{...c,...cambio});
+        eventos.fin({workspace:"demo",id:"cli",guardado:true});
+        await wait();await wait();
+      };
+      igual(!!q(".ag-trabajando"),false,"Sin aviso en reposo");
+      await poner({ocupado:true});
+      eventos.actividad({workspace:"demo",id:"cli",paso:"Bash · npm test"});
+      await wait();
+      igual(q(".ag-trabajando b").textContent,"Claude Code está trabajando…","Aviso de trabajo");
+      igual(q(".ag-trabajando small").textContent,"Bash · npm test","Paso actual");
+      igual(getComputedStyle(q(".ag-trabajando svg")).animationName.includes("girar"),true,"Icono girando");
+      igual(q(".ag-top").textContent.includes("Pausar"),false,"Sin Pausar en la cabecera");
+      const vista=q('[data-chat="cli"] .stream');
+      eventos.avance({workspace:"demo",id:"cli",texto:"Línea\n\n".repeat(80)});
+      await wait();await wait();
+      igual(vista.scrollHeight>vista.clientHeight+500,true,"La conversación se desplaza por dentro");
+      igual(vista.scrollHeight-vista.scrollTop-vista.clientHeight<3,true,"Seguir el texto nuevo");
+      vista.scrollTop=0;
+      eventos.avance({workspace:"demo",id:"cli",texto:"Línea\n\n".repeat(90)});
+      await wait();await wait();
+      igual(vista.scrollTop,0,"No mover a quien subió a leer");
+      /*captura*/
+      await poner({ocupado:true,pausado:true});
+      igual(q(".ag-trabajando button").textContent,"Reanudar","Reanudar un turno pausado");
+      await poner({ocupado:false,pausado:false});
+      igual(!!q(".ag-trabajando"),false,"Quitar el aviso al terminar");
+      // Archivos modificados: resumen en la respuesta y líneas al desplegar.
+      let lecturas=0;
+      const conAdjuntas=el.argos.invocar;
+      el.argos.invocar=async (m,t)=>{
+        if(m!=="cambiosTurno") return conAdjuntas(m,t);
+        lecturas++;
+        igual(t,{id:"cli",registro:7},"Pedir las líneas de la respuesta");
+        return [
+          {diff:"@@ -1,2 +1,2 @@\n uno\n-const a = 1;\n+const a = 2;\n",parcial:false,protegido:false},
+          {diff:"",parcial:false,protegido:true},
+        ];
+      };
+      chats=chats.map(c=>c.id!=="cli"?c:{...c,cambios:{[c.mensajes.length-1]:{registro:7,archivos:[
+        {ruta:"src/pagos/a.ts",nuevo:false,mas:1,menos:1},
+        {ruta:".env",nuevo:true,mas:3,menos:0},
+        {ruta:"solo-nombre.rs",nuevo:false,mas:null,menos:null},
+      ]}}});
+      eventos.fin({workspace:"demo",id:"cli",guardado:true});
+      await wait();await wait();
+      igual(q("ag-cambios header").textContent.replace(/\s+/g," ").trim(),"3 archivos modificados+4−1","Resumen de archivos");
+      igual([...document.querySelectorAll("ag-cambios .md-linea.mas")].map(e=>e.textContent),["+const a = 2;\n"],"Primer archivo desplegado");
+      igual(document.querySelectorAll("ag-cambios button.fila").length,2,"Sin líneas no se despliega");
+      await click("ag-cambios button.fila");
+      igual(!!q("ag-cambios .md-linea"),false,"Plegar un archivo");
+      document.querySelectorAll("ag-cambios button.fila")[1].click();
+      await wait();
+      igual(q("ag-cambios p").textContent.includes("protegido"),true,"Archivo protegido");
+      igual(lecturas,1,"Pedir las líneas una sola vez");
       await editar("Mi alias","Enter");
       await verClaude();
       igual(q(".hist-fila b").textContent,"Mi alias","Respetar nombre de Argos");

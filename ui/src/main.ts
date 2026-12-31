@@ -1,3 +1,4 @@
+import { CambiosTurno } from "./cambios";
 import { ImagenGenerada } from "./imagen";
 import { Markdown, plano } from "./markdown";
 import {
@@ -17,7 +18,7 @@ import { leerPreferencias } from "./oficina/preferencias";
 import { Equipo } from "./equipo";
 @Component({
   selector: "ag-panel",
-  imports: [ImagenGenerada, Markdown, NgTemplateOutlet, Oficina],
+  imports: [CambiosTurno, ImagenGenerada, Markdown, NgTemplateOutlet, Oficina],
   templateUrl: "./panel.html",
   styleUrl: "./panel.css",
 })
@@ -248,8 +249,10 @@ class Agents extends Equipo {
           texto: string;
           workspace: string;
         };
-        if (workspace === this.ws()?.id)
-          this.avances.update((v) => ({ ...v, [id]: texto }));
+        if (workspace !== this.ws()?.id) return;
+        const seguir = this.alFinal(id);
+        this.avances.update((v) => ({ ...v, [id]: texto }));
+        if (seguir) this.bajar(id);
       }),
       this.api.escuchar("actividad", (ev) => {
         const { workspace, id, paso } = ev as {
@@ -429,6 +432,13 @@ class Agents extends Equipo {
     }
     return s;
   }
+  /** Quien ha subido a leer no debe perder su sitio cuando llega texto. */
+  private alFinal(id: string) {
+    const el = this.host.nativeElement.querySelector(
+      `[data-chat="${id}"] .stream`,
+    );
+    return !!el && el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  }
   bajar(id = this.seleccion()) {
     setTimeout(() => {
       const el = this.host.nativeElement.querySelector(
@@ -516,13 +526,8 @@ class Agents extends Equipo {
       opciones.modo === "Implementar" ||
       opciones.modo === COMPLETO ||
       opciones.mcp;
-    // MCP, las CLI externas y Acceso completo preguntan siempre.
-    const recordable =
-      !this.externo(s.agente) &&
-      opciones.modo === "Implementar" &&
-      !opciones.mcp;
-    const permitida =
-      recordable && this.permitidas.has(s.id) && this.permitidas.get(s.id) === opciones.sub;
+    const permiso = this.permisoDe(opciones);
+    const permitida = this.permitidas.get(s.id) === permiso;
     this.pendientes.add(s.id);
     this.error.set("");
     try {
@@ -551,7 +556,7 @@ class Agents extends Equipo {
             (opciones.mcp
               ? "Se cargará la configuración local de la CLI y sus servidores MCP."
               : ""),
-          recordable,
+          permiso,
         )) ||
           this.ws()?.id !== workspace)
       )

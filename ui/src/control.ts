@@ -1,5 +1,6 @@
 import { inject, signal, ElementRef, Signal } from "@angular/core";
 import { ARGOS, ErrorArgos } from "@argos/ui";
+import type { Cambios } from "./cambios";
 import { prepararCaptura, TOTAL } from "./captura";
 import { guardarPreferencias } from "./oficina/preferencias";
 export type Agent = "Codex" | "Claude" | "Gemini" | "OpenCode";
@@ -21,6 +22,8 @@ export interface Chat {
   imagenes?: Record<string, string[]>;
   /** Imágenes enviadas, por posición del mensaje. */
   adjuntas?: Record<string, string[]>;
+  /** Archivos modificados, por posición de la respuesta. */
+  cambios?: Record<string, Cambios>;
   archivada?: boolean;
   ocupado: boolean;
   pausado?: boolean;
@@ -304,8 +307,8 @@ export abstract class Control {
     {
       id: string;
       texto: string;
-      /** Presente si se puede permitir para toda la conversación. */
-      carpeta?: string;
+      /** Lo que se autoriza, para no volver a preguntarlo en la conversación. */
+      permiso: string;
       responder: (ok: boolean) => void;
     }[]
   >([]);
@@ -331,37 +334,43 @@ export abstract class Control {
     }
   }
   /**
-   * Conversaciones que pueden editar sin volver a preguntar, con la carpeta que se autorizó.
-   * Solo en memoria y solo para Implementar: se olvida al cambiar de modo o cerrar Agents.
+   * Conversaciones que no vuelven a preguntar, con lo que se autorizó en cada una.
+   * Solo en memoria: se olvida al cambiar de modo, de carpeta o de MCP, o al cerrar Agents.
    */
   permitidas = new Map<string, string>();
+  /** Un permiso vale para este modo, esta carpeta y este uso de MCP, no para más. */
+  permisoDe(o: { modo: string; sub: string; mcp: boolean }) {
+    return JSON.stringify([o.modo, o.sub, o.mcp]);
+  }
+  alternarMcp(s: Chat) {
+    this.permitidas.delete(s.id);
+    this.op(s).mcp = !this.op(s).mcp;
+  }
   ponerCarpeta(s: Chat, ruta: string) {
     if (this.op(s).sub === ruta) return;
     this.permitidas.delete(s.id);
     this.op(s).sub = ruta;
   }
   ponerModo(s: Chat, modo: string) {
+    if (this.op(s).modo !== modo) this.permitidas.delete(s.id);
     this.op(s).modo = modo;
-    if (modo !== "Implementar") this.permitidas.delete(s.id);
   }
-  solicitar(s: Chat, texto: string, recordable = false) {
+  solicitar(s: Chat, texto: string, permiso: string) {
     // En la oficina, el agente se acerca al escritorio a pedir permiso.
     if (!this.oficina()) this.panel.set("Aprobaciones");
-    const carpeta = recordable ? this.op(s).sub : undefined;
     return new Promise<boolean>((responder) =>
       this.solicitudes.update((a) => [
         ...a,
-        { id: s.id, texto, carpeta, responder },
+        { id: s.id, texto, permiso, responder },
       ]),
     );
   }
   decidir(id: string, ok: boolean, recordar = false) {
     const sol = this.solicitudes().find((s) => s.id === id);
     if (
-      ok && recordar && sol?.carpeta !== undefined &&
-      this.opciones[id]?.modo === "Implementar" &&
-      this.opciones[id]?.sub === sol.carpeta
-    ) this.permitidas.set(id, sol.carpeta);
+      ok && recordar && sol &&
+      this.permisoDe(this.opciones[id]) === sol.permiso
+    ) this.permitidas.set(id, sol.permiso);
     sol?.responder(ok);
     this.solicitudes.update((a) => a.filter((s) => s.id !== id));
   }

@@ -1,0 +1,113 @@
+/* Archivos que modificó una respuesta. Sin encapsular: todo cuelga de ag-cambios. */
+ag-cambios {
+  display: block;
+  min-width: 0;
+
+  section {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    font: 13px/1.5 var(--f-ui);
+  }
+  header,
+  .fila {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  header > b {
+    margin-right: auto;
+    color: var(--fg);
+    font-weight: 600;
+  }
+  svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    color: var(--muted);
+  }
+  .fila {
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    text-align: left;
+  }
+  button.fila {
+    cursor: pointer;
+  }
+  button.fila:hover {
+    background: var(--sel);
+  }
+  button.fila:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .fila[aria-expanded="true"] > svg {
+    transform: rotate(90deg);
+  }
+  .ruta {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font: 12.5px var(--f-mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ruta b {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .fila > small {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--ok) 14%, transparent);
+    color: var(--ok);
+    font-size: 11px;
+  }
+  :is(header, .fila) > :is(.mas, .menos) {
+    flex: none;
+    font: 600 12px var(--f-mono);
+  }
+  header .mas,
+  .fila .mas {
+    color: var(--ok);
+  }
+  header .menos,
+  .fila .menos {
+    color: var(--bad);
+  }
+  p {
+    margin: 0;
+    padding: 8px 12px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+  }
+  /* El nombre y la cuenta ya están en la fila. */
+  .ag-md .md-codigo {
+    max-height: 420px;
+    margin: 0 !important;
+    overflow: auto;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0 !important;
+    background: var(--win);
+  }
+  .ag-md .md-lenguaje,
+  .ag-md .md-codigo > button {
+    display: none;
+  }
+}

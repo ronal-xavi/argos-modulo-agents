@@ -11,7 +11,7 @@ pub(super) struct Solicitud {
     nombre: String,
 }
 
-fn carpeta_de(chat: &Path) -> PathBuf {
+pub(super) fn carpeta_de(chat: &Path) -> PathBuf {
     chat.with_extension("adjuntos")
 }
 
@@ -34,7 +34,11 @@ pub(super) fn guardar(
     fs::create_dir_all(&dir).map_err(error)?;
     let mut nombres = vec![];
     for (i, img) in imagenes.iter().enumerate() {
-        let ext = if img.mime == "image/png" { "png" } else { "jpg" };
+        let ext = if img.mime == "image/png" {
+            "png"
+        } else {
+            "jpg"
+        };
         let nombre = format!("{indice}-{i}.{ext}");
         fs::write(dir.join(&nombre), &img.bytes).map_err(error)?;
         nombres.push(nombre)
@@ -49,19 +53,22 @@ pub(super) fn borrar(chat: &Path) -> Result<(), Error> {
     }
 }
 
-/// Al completar una copia, los mensajes cambian de posición y sus imágenes van con ellos.
+/// Al completar una copia, los mensajes cambian de posición y sus imágenes y archivos van con ellos.
 pub(super) fn mover(s: &mut Chat, posiciones: &[usize]) {
-    s.adjuntas = std::mem::take(&mut s.adjuntas)
-        .into_iter()
-        .map(|(clave, nombres)| {
+    s.adjuntas = reubicar(std::mem::take(&mut s.adjuntas), posiciones);
+    s.cambios = reubicar(std::mem::take(&mut s.cambios), posiciones);
+}
+fn reubicar<T>(mapa: HashMap<String, T>, posiciones: &[usize]) -> HashMap<String, T> {
+    mapa.into_iter()
+        .map(|(clave, valor)| {
             let nueva = clave
                 .parse::<usize>()
                 .ok()
                 .and_then(|i| posiciones.get(i))
                 .map_or(clave, usize::to_string);
-            (nueva, nombres)
+            (nueva, valor)
         })
-        .collect();
+        .collect()
 }
 
 pub(super) fn obtener(c: &Contexto, t: Solicitud) -> Result<String, Error> {

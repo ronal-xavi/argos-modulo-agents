@@ -654,3 +654,46 @@ ag-oficina {
     display: none;
   }
 }
+/* Como .ag-trabajando en las conversaciones. */
+@keyframes of-girar {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes of-latir {
+  50% {
+    opacity: 0.35;
+  }
+}
+ag-oficina .of-vivo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  color: var(--muted);
+
+  svg {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    animation: of-latir 1.6s ease-in-out infinite;
+  }
+  svg:is(.claude, .gemini) {
+    animation: of-girar 2.4s linear infinite;
+  }
+  &.quieto svg {
+    animation: none;
+  }
+  small {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:not(.quieto) svg {
+      animation: of-latir 1.6s ease-in-out infinite;
+    }
+  }
+}

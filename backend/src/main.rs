@@ -1,4 +1,5 @@
 mod adjuntas;
+mod cambios;
 mod generadas;
 mod herramientas;
 mod proveedores;
@@ -34,6 +35,7 @@ struct Lectura {
     uso: Value,
     sin_sesion: bool,
     hilo: Option<String>,
+    cambios: Vec<cambios::Cambio>,
 }
 struct Trabajo {
     pausa: Arc<AtomicBool>,
@@ -95,6 +97,9 @@ struct Chat {
     /// Imágenes enviadas, por posición del mensaje.
     #[serde(default)]
     adjuntas: HashMap<String, Vec<String>>,
+    /// Archivos modificados, por posición de la respuesta.
+    #[serde(default)]
+    cambios: HashMap<String, cambios::Cambios>,
 }
 #[derive(Deserialize)]
 struct Turno {
@@ -331,8 +336,7 @@ fn ejecutar(
     let preparar = op.preparar && s.padre.is_none();
     let sintesis = op.sintesis && s.padre.is_none();
     let editar = !sintesis && !preparar && op.modo == "Implementar";
-    let completo =
-        !sintesis && !preparar && op.modo == COMPLETO && s.agente == Agente::Claude;
+    let completo = !sintesis && !preparar && op.modo == COMPLETO && s.agente == Agente::Claude;
     // Compilar, probar o publicar tarda más y produce más salida que una consulta.
     let (limite, max_salida) = if completo {
         (Duration::from_secs(3600), 512_000_000)
@@ -501,7 +505,11 @@ fn ejecutar(
             if !v["usage"].is_null() {
                 compartida.lock().unwrap().uso = v["usage"].clone()
             }
-            anotar_hilo(agente, &v, &mut compartida.lock().unwrap());
+            {
+                let mut l = compartida.lock().unwrap();
+                anotar_hilo(agente, &v, &mut l);
+                cambios::anotar(agente, &v, &mut l.cambios);
+            }
             let item = &v["item"];
             let mut paso = None;
             match v["type"].as_str() {
@@ -523,8 +531,7 @@ fn ejecutar(
                                 .flatten()
                                 .filter_map(|x| x["path"].as_str())
                                 .collect::<Vec<_>>();
-                            (!rutas.is_empty())
-                                .then(|| format!("Modificó · {}", rutas.join(", ")))
+                            (!rutas.is_empty()).then(|| format!("Modificó · {}", rutas.join(", ")))
                         }
                         Some("mcp_tool_call") => Some(format!("MCP · {}", item["tool"])),
                         Some("agent_message") => Some("Respuesta recibida".to_owned()),
@@ -623,8 +630,8 @@ fn ejecutar(
             .map(|img| json!({"type":"image","source":{"type":"base64","media_type":img.mime,"data":img.datos}}))
             .collect();
         contenido.push(json!({"type":"text","text":prompt}));
-        prompt = json!({"type":"user","message":{"role":"user","content":contenido}}).to_string()
-            + "\n";
+        prompt =
+            json!({"type":"user","message":{"role":"user","content":contenido}}).to_string() + "\n";
     }
     thread::spawn(move || {
         let _ = entrada.write_all(prompt.as_bytes());
@@ -655,9 +662,7 @@ fn ejecutar(
                 }
             }
         }
-        if cancelar.load(Ordering::Relaxed)
-            || (suspendido.is_none() && inicio.elapsed() > limite)
-        {
+        if cancelar.load(Ordering::Relaxed) || (suspendido.is_none() && inicio.elapsed() > limite) {
             // SAFETY: solo se cancela el grupo creado para este turno.
             unsafe {
                 libc::kill(grupo, libc::SIGKILL);
@@ -686,13 +691,16 @@ fn ejecutar(
                 }
                 thread::sleep(Duration::from_millis(50));
             }
-            let Lectura {
-                datos,
-                actividad,
-                uso,
-                sin_sesion,
-                ..
-            } = std::mem::take(&mut *lectura.lock().map_err(|_| "Error al leer la CLI")?);
+            let (datos, actividad, uso, sin_sesion) = {
+                // El hilo y los archivos modificados se recogen al cerrar el turno.
+                let mut l = lectura.lock().map_err(|_| "Error al leer la CLI")?;
+                (
+                    std::mem::take(&mut l.datos),
+                    std::mem::take(&mut l.actividad),
+                    l.uso.take(),
+                    l.sin_sesion,
+                )
+            };
             if sin_sesion {
                 return Err("Claude Code no reconoce tu sesión. Ejecuta claude auth login en la terminal y vuelve a intentarlo.".into());
             }
@@ -841,6 +849,7 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
             actividad: vec![],
             imagenes: HashMap::new(),
             adjuntas: HashMap::new(),
+            cambios: HashMap::new(),
         }
     };
     if s.archivada {
@@ -895,6 +904,15 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
             (emisor.clone(), t.workspace.clone()),
             &lectura,
         );
+        // También si el turno falló o se canceló: esos archivos ya cambiaron.
+        let modificados = lectura
+            .lock()
+            .map(|mut l| std::mem::take(&mut l.cambios))
+            .unwrap_or_default();
+        let posicion = s.mensajes.len();
+        if let Ok(Some(c)) = cambios::guardar(&path, posicion, &ruta, modificados) {
+            s.cambios.insert(posicion.to_string(), c);
+        }
         match resultado {
             Ok((h, texto)) => {
                 s.hilo = Some(h);
@@ -975,6 +993,7 @@ fn main() -> io::Result<()> {
         .metodo("gestionarSubtarea", gestionar_sub)
         .metodo("imagenGenerada", generadas::obtener)
         .metodo("imagenAdjunta", adjuntas::obtener)
+        .metodo("cambiosTurno", cambios::obtener)
         .metodo("monitor",|c,_:Value|{
           c.exigir("workspace.read")?;
           let activos=ACTIVOS.lock().unwrap();

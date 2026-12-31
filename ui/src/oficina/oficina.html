@@ -124,6 +124,8 @@
       <div class="of-mio">{{ m.texto }}</div>
       } @else if (m.texto) {
       <ag-md [texto]="m.texto" />
+      } @if (s.cambios?.[m.i]; as c) {
+      <ag-cambios [idChat]="s.id" [cambios]="c" />
       } @for (archivo of s.imagenes?.[m.i]; track archivo) {
       <ag-imagen [idChat]="s.id" [nombre]="archivo" />
       } } @empty {
@@ -131,20 +133,23 @@
       } @if (s.ocupado) { @if (panel().avances()[s.id]; as avance) {
       <ag-md [texto]="avance" />
       }
-      <small class="of-vivo">{{ panel().vivos()[s.id]?.at(-1) || "Trabajando…" }}</small>
       } @if (s.fallo) {
       <p role="alert" class="of-fallo">{{ s.fallo }}</p>
       }
     </div>
+    @if (s.ocupado) {
+    <div class="of-vivo" [class.quieto]="s.pausado">
+      <svg [class]="'of-logo ' + s.agente.toLowerCase()" aria-hidden="true"><use [attr.href]="'#aa-' + panel().logos[s.agente]" /></svg>
+      <small>{{ s.pausado ? "En pausa" : panel().vivos()[s.id]?.at(-1) || "Trabajando…" }}</small>
+    </div>
+    }
     } @if (solicitud(); as sol) {
     <div class="of-aviso">
       <span>{{ sol.texto }}</span>
       <div>
         <button type="button" (click)="decidir(s.id, false)">Denegar</button
         ><button type="button" class="principal" (click)="decidir(s.id, true)">Permitir una vez</button>
-        @if (sol.carpeta !== undefined) {
-        <button type="button" title="No vuelve a preguntar hasta que cambies de modo o salgas de Agents" (click)="decidir(s.id, true, true)">Permitir en esta conversación</button>
-        }
+        <button type="button" title="No vuelve a preguntar hasta que cambies de modo, de carpeta o de MCP, o salgas de Agents" (click)="decidir(s.id, true, true)">Permitir en esta conversación</button>
       </div>
     </div>
     } @else if (porRevisar(s)) {

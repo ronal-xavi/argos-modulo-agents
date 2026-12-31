@@ -1,4 +1,4 @@
-# Agents 0.7.1 para Argos Core
+# Agents 0.7.2 para Argos Core
 
 Módulo Angular con un sidecar Rust. Usa la autenticación de las CLI instaladas en el Mac. En Extensiones, elige instalar desde archivo y selecciona el paquete firmado de tu arquitectura. El módulo solicita lectura y escritura del workspace, procesos, red y terminal. Usa workspaces de confianza.
 
@@ -16,7 +16,7 @@ Abre Agents, elige proveedor y crea o reanuda una conversación. El botón + de 
 
 El menú Modelo acepta un identificador manual. El predeterminado deja la elección a la CLI. Las cuotas son las que la CLI de Codex devuelve al abrir la sesión, finalizar un turno o actualizar Uso. Un porcentaje ausente no equivale a saldo cero. En Uso puedes cambiar de proveedor copiando solo el borrador a otra conversación.
 
-El historial externo se limita a la raíz del workspace. Codex consulta hasta 100 hilos y Claude lee los registros locales JSONL del proyecto. Una sesión de Claude pertenece al workspace donde empezó y se importa entera, aunque después trabajara en otras carpetas. Se copian mensajes visibles al importar. El botón Terminal permite continuar con el identificador de sesión si la CLI lo admite. No trabajes simultáneamente sobre el mismo hilo en terminal y chat. Las intervenciones hechas en terminal no se reflejan en vivo en la copia de Agents.
+El historial externo se limita a la raíz del workspace. Codex consulta hasta 100 hilos y Claude lee los registros locales JSONL del proyecto. Una sesión de Claude pertenece al workspace donde empezó y se importa entera, aunque después trabajara en otras carpetas. Se copian mensajes visibles al importar. El botón Terminal permite continuar con el identificador de sesión si la CLI lo admite. No trabajes simultáneamente sobre el mismo hilo en terminal y chat. Las intervenciones hechas en terminal no se reflejan en vivo. En Claude se añaden al abrir la conversación desde el historial.
 
 ## Nombres e historial
 
@@ -27,8 +27,8 @@ En Codex, Archivar y Restaurar mueven el hilo entre Activas y Archivadas mediant
 ## Flujo de trabajo
 
 - Enter envía y Mayús + Enter añade una línea. Durante un turno, Enter encola texto. Un error detiene el avance de la cola. Las respuestas se muestran con formato Markdown. Pulsar un enlace lo copia. En Configuración → Agents puedes elegir el estilo de lectura (Claude o Argos), el tamaño de letra y el ancho (Normal, Amplio o Completo). Detener cancela la CLI en curso.
-- Adjunta texto UTF-8 hasta 48 KB por archivo. El límite total de la instrucción es 64 KB. Para Codex y Claude, arrastra o pega una captura PNG o JPEG de hasta 2 MB. Revisa el contenido antes de enviarlo.
-- Elige Consultar, Planificar, Revisar o Implementar. Los tres primeros usan la política de consulta de cada CLI. Implementar requiere aprobación por turno. Las capacidades dependen del proveedor. Codex usa workspace-write, Claude permite Write y Edit, Gemini usa auto_edit y OpenCode usa build. Los modos de CLI no son una frontera de seguridad equivalente a un contenedor.
+- Adjunta texto UTF-8 hasta 48 KB por archivo. El límite total de la instrucción es 64 KB. Para Codex y Claude, arrastra o pega imágenes PNG o JPEG, las que quieras hasta unos 18 MB por mensaje. Las que pasan de 2000 píxeles de lado o de 3,5 MB se reducen. Agents guarda una copia junto a la conversación y la borra al eliminarla. Revisa el contenido antes de enviarlo.
+- Elige Consultar, Planificar, Revisar o Implementar. Los tres primeros usan la política de consulta de cada CLI. Implementar requiere aprobación por turno o, con Codex y Claude sin MCP, una sola para la conversación hasta cambiar de modo o salir de Agents. Las capacidades dependen del proveedor. Codex usa workspace-write, Claude permite Write y Edit, Gemini usa auto_edit y OpenCode usa build. Acceso completo, solo con Claude, añade la terminal: tras aprobar el turno, Claude puede ejecutar cualquier comando sin volver a preguntar, durante una hora como máximo. Los modos de CLI no son una frontera de seguridad equivalente a un contenedor.
 - En Permisos, elige un directorio dentro del workspace antes del primer turno. Crear worktree genera una rama argos/<id> desde HEAD en un directorio nuevo. No copia archivos modificados sin commit ni integra cambios automáticamente. Cambios muestra el estado de Git y el diff local completo de archivos rastreados frente a HEAD, incluidos cambios previos. Los archivos protegidos se excluyen del diff.
 - Escribe / para abrir los comandos del módulo y ver referencias a los recursos locales. Los comandos propios de Claude dependen de su soporte en ejecución no interactiva. Skills permite crear y editar SKILL.md en .agents/skills o .claude/skills. Los recursos personales solo se referencian. Prompts admite las variables {{workspace}} y {{agente}}.
 - Activar MCP habilita la configuración de la CLI para ese turno y requiere confirmación. Codex muestra los servidores configurados. No se guardan credenciales MCP en Agents.

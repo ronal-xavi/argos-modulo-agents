@@ -201,6 +201,14 @@
             ><button class="primary" (click)="decidir(sol.id, true)">
               Permitir una vez
             </button>
+            @if (sol.carpeta !== undefined) {
+            <button
+              title="No vuelve a preguntar hasta que cambies de modo o salgas de Agents"
+              (click)="decidir(sol.id, true, true)"
+            >
+              Permitir en esta conversación
+            </button>
+            }
           </div>
         </div>
         } @empty {
@@ -550,11 +558,15 @@
         </p>
         } } @case ("Permisos") {
         <p>
-          El modo Implementar solicita aprobación para cada turno. El proveedor
-          recibe el contenido que incluyas.
+          Implementar y Acceso completo solicitan aprobación para cada turno.
+          Implementar se puede permitir para toda la conversación. El proveedor recibe el contenido que incluyas.
         </p>
-        @for (m of modos; track m) {
-        <button [class.chosen]="op(s).modo === m" (click)="op(s).modo = m">
+        @for (m of modos(s); track m) {
+        <button
+          [class.chosen]="op(s).modo === m"
+          [title]="alcance(s, m)"
+          (click)="ponerModo(s, m)"
+        >
           {{ m }}
         </button>
         }
@@ -562,7 +574,7 @@
         <input
           [disabled]="!!s.mensajes.length"
           [value]="op(s).sub"
-          (input)="op(s).sub = $any($event.target).value"
+          (input)="ponerCarpeta(s, $any($event.target).value)"
           placeholder="Raíz del workspace"
         />
         <button [disabled]="!!s.mensajes.length" (click)="aislar(s)">
@@ -1027,7 +1039,13 @@
             </button>
             }
           </div>
-          } @for (m of s.mensajes; track $index) { @if ($even) {
+          } @for (m of s.mensajes; track $index) { @if ($even) { @if (s.adjuntas?.[$index]; as enviadas) {
+          <div class="ag-enviadas">
+            @for (archivo of enviadas; track archivo) {
+            <ag-imagen [idChat]="s.id" [nombre]="archivo" [adjunta]="true" />
+            }
+          </div>
+          }
           <div class="ag-user">{{ m }}</div>
           } @else { @if ($last && s.actividad?.length) {
           <details class="ag-pasos">
@@ -1222,14 +1240,12 @@
           </button>
           } @empty {
           <p>El proveedor no informó niveles para este modelo.</p>
-          } } @case ("Modo") { @for (m of modos; track m) {
+          } } @case ("Modo") { @for (m of modos(s); track m) {
           <button
             [class.chosen]="op(s).modo === m"
-            (click)="op(s).modo = m; menu.set('')"
+            (click)="ponerModo(s, m); menu.set('')"
           >
-            {{ m }}<small
-              >{{ m === "Implementar" ? "Escritura" : "Lectura" }}</small
-            >
+            {{ m }}<small>{{ alcance(s, m) }}</small>
           </button>
           } } @case ("Comandos") { @for (cmd of comandos(s); track cmd) {
           <button
@@ -1266,16 +1282,23 @@
           </button>
           } } } }
         </div>
-        } @if (imagenes()[s.id]; as src) {
-        <div class="row">
-          <img [src]="src" alt="Captura adjunta" height="54" /><button
-            (click)="quitarImagen(s)"
+        } @if (imagenes()[s.id]; as adjuntos) {
+        <div class="ag-adjuntos">
+          @for (src of adjuntos; track $index) {
+          <button
+            title="Quitar imagen"
+            [attr.aria-label]="'Quitar imagen ' + ($index + 1)"
+            (click)="quitarImagen(s, $index)"
           >
-            Quitar imagen ×
+            <img [src]="src" alt="" /><span aria-hidden="true">×</span>
           </button>
+          }
         </div>
         }
         <textarea
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
           (paste)="pegar(s, $event)"
           #input
           rows="2"
@@ -1292,7 +1315,12 @@
 
         <div class="ax-options">
           <button title="Comandos" (click)="alternar('Comandos')">/</button>
-          <button (click)="alternar('Modo')">
+          <button
+            [attr.aria-label]="'Modo: ' + op(s).modo"
+            [class.completo]="completo(s)"
+            [title]="alcance(s, op(s).modo)"
+            (click)="alternar('Modo')"
+          >
             <svg aria-hidden="true"><use href="#aa-codigo" /></svg>{{ op(s).modo
             }}<svg aria-hidden="true"><use href="#aa-chevD" /></svg>
           </button>
@@ -1409,7 +1437,7 @@
         ><svg><use href="#aa-search" /></svg
         ><input
           type="search"
-          (keydown.enter)="!archivadas() && historial()[0] && abrir(historial()[0])"
+          (keydown.enter)="!archivadas() && historial()[0] && abrirGuardada(historial()[0])"
           aria-label="Buscar conversaciones"
           placeholder="Buscar conversaciones…"
           [value]="filtro()"
@@ -1439,7 +1467,7 @@
         <button
           class="item ag-entry"
           [disabled]="gestionando()"
-          (click)="archivadas() ? gestionar(p.id, titulo(p), p) : abrir(p)"
+          (click)="archivadas() ? gestionar(p.id, titulo(p), p) : abrirGuardada(p)"
         >
           <svg><use href="#aa-term" /></svg
           ><span><b>{{ titulo(p) }}</b><small>{{ titulosClaude[p.id] ? 'Claude Code · CLI' : p.mensajes[0] }}</small></span

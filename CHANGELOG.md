@@ -1,5 +1,18 @@
 # Cambios
 
+## 0.7.2
+
+- Nuevo modo Acceso completo para Claude: lee, edita y usa la terminal, así que puede compilar, probar y publicar. Pide permiso en cada turno, se distingue por su color y vuelve a Consultar al reiniciar Agents. Cada turno puede durar hasta una hora.
+- En Implementar puedes elegir «Permitir en esta conversación» para que no pregunte en cada mensaje. Dura hasta que cambies de modo, de workspace o de carpeta, o salgas de Agents. Acceso completo pregunta siempre.
+- El selector de modos explica qué permite cada uno.
+- Las conversaciones largas de Claude se importan enteras. Antes se perdía lo más reciente cuando el registro pasaba de 32 MB, por ejemplo con muchas capturas.
+- Al abrir una conversación de Claude desde el historial se añade lo que falte, incluido lo que hablaste en la terminal. Los turnos escritos en Agents se conservan.
+- `/compact` y otros comandos que terminan sin texto ya no aparecen como un error.
+- Puedes adjuntar varias imágenes en un mensaje, sin límite de cantidad mientras no pasen de unos 18 MB en total. Las grandes se reducen solas. Antes solo se admitía una de hasta 2 MB.
+- Las imágenes que envías se ven en tu mensaje, también al volver a abrir la conversación. Un clic las amplía.
+- El corrector de macOS ya no cambia ni sugiere palabras mientras escribes un mensaje.
+- Al escribir un mensaje ya no aparece un segundo borde de color dentro del cuadro, ni en la oficina ni en las conversaciones.
+
 ## 0.7.1
 
 - El historial y las pestañas de Claude usan el nombre que le pusiste a la conversación o el título que generó Claude. Si faltan, se busca la primera petición visible. Los nombres puestos en Argos tienen prioridad.

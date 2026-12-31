@@ -1,5 +1,6 @@
 import { inject, signal, ElementRef, Signal } from "@angular/core";
 import { ARGOS, ErrorArgos } from "@argos/ui";
+import { prepararCaptura, TOTAL } from "./captura";
 import { guardarPreferencias } from "./oficina/preferencias";
 export type Agent = "Codex" | "Claude" | "Gemini" | "OpenCode";
 export interface Opciones {
@@ -18,6 +19,8 @@ export interface Chat {
   modelo: string;
   mensajes: string[];
   imagenes?: Record<string, string[]>;
+  /** Imágenes enviadas, por posición del mensaje. */
+  adjuntas?: Record<string, string[]>;
   archivada?: boolean;
   ocupado: boolean;
   pausado?: boolean;
@@ -57,6 +60,7 @@ interface Plantilla {
   titulo: string;
   texto: string;
 }
+export const COMPLETO = "Acceso completo";
 export const defecto = (): Opciones => ({
   modo: "Consultar",
   esfuerzo: "",
@@ -90,7 +94,8 @@ export abstract class Control {
   ws = signal(this.api.workspace.actual());
   chats = signal<Chat[]>([]);
   abstract readonly seleccion: Signal<string>;
-  imagenes = signal<Record<string, string>>({});
+  /** Adjuntas al borrador de cada conversación. Sin imágenes no hay entrada. */
+  imagenes = signal<Record<string, string[]>>({});
   editor = signal<{
     nombre: string;
     contenido: string;
@@ -182,10 +187,14 @@ export abstract class Control {
       this.fallo(ex);
     }
   }
-  quitarImagen(s: Chat) {
+  /** Quita una imagen del borrador o, sin índice, todas. */
+  quitarImagen(s: Chat, i?: number) {
     this.imagenes.update((v) => {
       const x = { ...v };
-      delete x[s.id];
+      const quedan =
+        i === undefined ? [] : (x[s.id] ?? []).filter((_, j) => j !== i);
+      if (quedan.length) x[s.id] = quedan;
+      else delete x[s.id];
       return x;
     });
   }
@@ -225,7 +234,32 @@ export abstract class Control {
   prompts: Plantilla[] = [];
   alertas = true;
   epoca = 0;
-  modos = ["Consultar", "Planificar", "Implementar", "Revisar"];
+  /** Acceso completo añade la terminal. De momento solo se ofrece con Claude. */
+  modos(s: Chat) {
+    return [
+      "Consultar",
+      "Planificar",
+      "Revisar",
+      "Implementar",
+      ...(s.agente === "Claude" ? [COMPLETO] : []),
+    ];
+  }
+  alcance(s: Chat, modo: string) {
+    return modo === COMPLETO
+      ? "Edita y usa la terminal"
+      : modo === "Implementar"
+        ? s.agente === "Claude"
+          ? "Edita, sin terminal"
+          : "Edita archivos"
+        : modo === "Planificar"
+          ? "Propone un plan, sin editar"
+          : modo === "Revisar"
+            ? "Busca errores, sin editar"
+            : "Solo lectura";
+  }
+  completo(s: Chat) {
+    return this.op(s).modo === COMPLETO;
+  }
   avances = signal<Record<string, string>>({});
   monitor = signal<{ workspace: string; agente: Agent; segundos: number }[]>(
     [],
@@ -267,7 +301,13 @@ export abstract class Control {
   otros = ["Monitor", "Agentes", "Equipo", "Permisos"];
   aprobados: Record<string, number> = {};
   solicitudes = signal<
-    { id: string; texto: string; responder: (ok: boolean) => void }[]
+    {
+      id: string;
+      texto: string;
+      /** Presente si se puede permitir para toda la conversación. */
+      carpeta?: string;
+      responder: (ok: boolean) => void;
+    }[]
   >([]);
   /** Vista de pixel art del equipo, por encima de las conversaciones. */
   oficina = signal(false);
@@ -290,17 +330,39 @@ export abstract class Control {
       this.quedarse = false;
     }
   }
-  solicitar(s: Chat, texto: string) {
+  /**
+   * Conversaciones que pueden editar sin volver a preguntar, con la carpeta que se autorizó.
+   * Solo en memoria y solo para Implementar: se olvida al cambiar de modo o cerrar Agents.
+   */
+  permitidas = new Map<string, string>();
+  ponerCarpeta(s: Chat, ruta: string) {
+    if (this.op(s).sub === ruta) return;
+    this.permitidas.delete(s.id);
+    this.op(s).sub = ruta;
+  }
+  ponerModo(s: Chat, modo: string) {
+    this.op(s).modo = modo;
+    if (modo !== "Implementar") this.permitidas.delete(s.id);
+  }
+  solicitar(s: Chat, texto: string, recordable = false) {
     // En la oficina, el agente se acerca al escritorio a pedir permiso.
     if (!this.oficina()) this.panel.set("Aprobaciones");
+    const carpeta = recordable ? this.op(s).sub : undefined;
     return new Promise<boolean>((responder) =>
-      this.solicitudes.update((a) => [...a, { id: s.id, texto, responder }]),
+      this.solicitudes.update((a) => [
+        ...a,
+        { id: s.id, texto, carpeta, responder },
+      ]),
     );
   }
-  decidir(id: string, ok: boolean) {
-    this.solicitudes()
-      .find((s) => s.id === id)
-      ?.responder(ok);
+  decidir(id: string, ok: boolean, recordar = false) {
+    const sol = this.solicitudes().find((s) => s.id === id);
+    if (
+      ok && recordar && sol?.carpeta !== undefined &&
+      this.opciones[id]?.modo === "Implementar" &&
+      this.opciones[id]?.sub === sol.carpeta
+    ) this.permitidas.set(id, sol.carpeta);
+    sol?.responder(ok);
     this.solicitudes.update((a) => a.filter((s) => s.id !== id));
   }
   nombre(a: Agent) {
@@ -447,7 +509,7 @@ export abstract class Control {
       ...s.opciones,
       mcp: false,
       modo:
-        s.opciones?.modo === "Implementar"
+        s.opciones?.modo === "Implementar" || s.opciones?.modo === COMPLETO
           ? "Consultar"
           : s.opciones?.modo || "Consultar",
     });
@@ -491,6 +553,7 @@ export abstract class Control {
   }
   reset() {
     for (const sol of this.solicitudes()) this.decidir(sol.id, false);
+    this.permitidas.clear();
     this.renombrando.set("");
     this.epoca++;
     this.archivadas.set(false);
@@ -694,7 +757,7 @@ export abstract class Control {
         id: s.id,
       });
       if (e !== this.epoca) return;
-      this.op(s).sub = ruta;
+      this.ponerCarpeta(s, ruta);
       // Las opciones no son una señal: avisa a la vista de la carpeta nueva.
       this.chats.update((lista) => [...lista]);
     } catch (ex) {
@@ -756,19 +819,20 @@ export abstract class Control {
     const e = this.epoca;
     for (const file of Array.from(f || [])) {
       if (["image/png", "image/jpeg"].includes(file.type)) {
-        if (file.size > 2000000 || this.imagenes()[s.id]) {
-          this.fallar("Adjunta una sola imagen de hasta 2 MB");
+        const url = await prepararCaptura(file).catch(() => "");
+        if (e !== this.epoca) return;
+        if (!url) {
+          this.fallar("No se pudo leer la imagen " + file.name);
           continue;
         }
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (e === this.epoca)
-            this.imagenes.update((v) => ({
-              ...v,
-              [s.id]: String(reader.result),
-            }));
-        };
-        reader.readAsDataURL(file);
+        const todas = [...(this.imagenes()[s.id] ?? []), url];
+        if (todas.reduce((n, u) => n + u.length, 0) > TOTAL) {
+          this.fallar(
+            "Las imágenes ya ocupan el máximo de un mensaje. Envía estas y adjunta las demás en el siguiente.",
+          );
+          return;
+        }
+        this.imagenes.update((v) => ({ ...v, [s.id]: todas }));
         continue;
       }
       if (
@@ -789,7 +853,7 @@ export abstract class Control {
   }
   encolar(s: Chat) {
     if (this.imagenes()[s.id]) {
-      this.fallar("Envía la imagen cuando termine el turno activo");
+      this.fallar("Envía las imágenes cuando termine el turno activo");
       return;
     }
     const t = this.notas[s.id]?.trim();

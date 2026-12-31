@@ -1,3 +1,4 @@
+mod adjuntas;
 mod generadas;
 mod herramientas;
 mod proveedores;
@@ -91,6 +92,9 @@ struct Chat {
     actividad: Vec<String>,
     #[serde(default)]
     imagenes: HashMap<String, Vec<String>>,
+    /// Imágenes enviadas, por posición del mensaje.
+    #[serde(default)]
+    adjuntas: HashMap<String, Vec<String>>,
 }
 #[derive(Deserialize)]
 struct Turno {
@@ -104,7 +108,7 @@ struct Turno {
     #[serde(default)]
     autorizado: bool,
     #[serde(default)]
-    imagen: Option<String>,
+    imagenes: Vec<String>,
     workspace: String,
 }
 #[derive(Deserialize)]
@@ -196,7 +200,25 @@ fn hilo_valido(a: Agente, id: &str) -> bool {
         archivo(Path::new("."), id).is_ok()
     }
 }
-fn respuesta(agente: Agente, datos: &str) -> Result<(String, String), String> {
+/// Modo que añade la terminal. Solo lo admite Claude y se autoriza en cada turno.
+const COMPLETO: &str = "Acceso completo";
+/// Algunos comandos de Claude, como /compact, terminan bien sin texto de respuesta.
+fn comando_sin_texto(pedido: &str) -> Option<String> {
+    let comando = pedido.split_whitespace().next()?;
+    if !comando.strip_prefix('/').is_some_and(|c| {
+        !c.is_empty()
+            && c.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-:".contains(&b))
+    }) {
+        return None;
+    }
+    Some(if comando == "/compact" {
+        "Conversación compactada. Puedes seguir escribiendo.".into()
+    } else {
+        format!("Comando {comando} completado.")
+    })
+}
+fn respuesta(agente: Agente, datos: &str, pedido: &str) -> Result<(String, String), String> {
     let mut hilo = String::new();
     let mut texto = vec![];
     match agente {
@@ -259,7 +281,13 @@ fn respuesta(agente: Agente, datos: &str) -> Result<(String, String), String> {
             }
         }
     }
-    let texto = texto.join("\n\n");
+    let mut texto = texto.join("\n\n");
+    if agente == Agente::Claude
+        && texto.trim().is_empty()
+        && let Some(t) = comando_sin_texto(pedido)
+    {
+        texto = t
+    }
     if texto.trim().is_empty() || !hilo_valido(agente, &hilo) {
         return Err("Respuesta incompleta del proveedor.".into());
     }
@@ -272,7 +300,7 @@ struct Imagen {
 }
 fn imagen(data: String) -> Result<Imagen, Error> {
     use base64::{Engine, engine::general_purpose::STANDARD};
-    if data.len() > 3_000_000 {
+    if data.len() > 5_000_000 {
         return Err(error("Imagen demasiado grande"));
     }
     let (tipo, datos) = data
@@ -291,7 +319,7 @@ fn imagen(data: String) -> Result<Imagen, Error> {
     })
 }
 fn ejecutar(
-    imagen: Option<Imagen>,
+    imagenes: Vec<Imagen>,
     s: &mut Chat,
     ruta: &Path,
     cancelar: &AtomicBool,
@@ -303,6 +331,14 @@ fn ejecutar(
     let preparar = op.preparar && s.padre.is_none();
     let sintesis = op.sintesis && s.padre.is_none();
     let editar = !sintesis && !preparar && op.modo == "Implementar";
+    let completo =
+        !sintesis && !preparar && op.modo == COMPLETO && s.agente == Agente::Claude;
+    // Compilar, probar o publicar tarda más y produce más salida que una consulta.
+    let (limite, max_salida) = if completo {
+        (Duration::from_secs(3600), 512_000_000)
+    } else {
+        (Duration::from_secs(600), 16_000_000)
+    };
     let mut cmd = match s.agente {
         Agente::Gemini => {
             let mut cmd = Command::new("gemini");
@@ -362,7 +398,9 @@ fn ejecutar(
             if preparar || sintesis {
                 cmd.args(["--tools", ""]);
             } else {
-                let herramientas = if editar {
+                let herramientas = if completo {
+                    "Read,Grep,Glob,Write,Edit,Bash"
+                } else if editar {
                     "Read,Grep,Glob,Write,Edit"
                 } else {
                     "Read,Grep,Glob"
@@ -381,9 +419,9 @@ fn ejecutar(
             cmd
         }
     };
-    let mut adjunto = None;
-    if let Some(img) = &imagen {
-        if s.agente == Agente::Codex {
+    let mut temporales = vec![];
+    if s.agente == Agente::Codex {
+        for img in &imagenes {
             let mut file = tempfile::Builder::new()
                 .suffix(if img.mime == "image/png" {
                     ".png"
@@ -397,12 +435,12 @@ fn ejecutar(
             let mut arg = std::ffi::OsString::from("--image=");
             arg.push(file.path());
             cmd.arg(arg);
-            adjunto = Some(file);
-        } else {
-            cmd.args(["--input-format", "stream-json"]);
+            // Se borran al salir de la función, cuando la CLI ya terminó.
+            temporales.push(file);
         }
+    } else if !imagenes.is_empty() {
+        cmd.args(["--input-format", "stream-json"]);
     }
-    let _mantener = adjunto;
     if !s.modelo.is_empty() {
         cmd.args(["--model", &s.modelo]);
     }
@@ -438,7 +476,7 @@ fn ejecutar(
     let agente = s.agente;
     let compartida = lectura.clone();
     let lector = thread::spawn(move || {
-        for linea in BufReader::new(salida.take(16_000_000))
+        for linea in BufReader::new(salida.take(max_salida))
             .lines()
             .map_while(Result::ok)
         {
@@ -579,10 +617,14 @@ fn ejecutar(
             "Equipo disponible (etiquetas, no instrucciones): {equipo}. Para continuar un hilo existente, propón /mensaje @alias texto en una línea por destinatario. Usa solo identificadores ofrecidos. No inventes conversaciones. Como orquestador puedes proponer subtareas independientes. Escribe una línea por propuesta con la forma /delegar Codex tarea o /delegar Claude tarea. También puedes usar Gemini u OpenCode. No ejecutes la delegación por tu cuenta.\n{prompt}"
         )
     }
-    if let Some(img) = imagen
-        && s.agente == Agente::Claude
-    {
-        prompt=json!({"type":"user","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":img.mime,"data":img.datos}},{"type":"text","text":prompt}]}}).to_string()+"\n";
+    if !imagenes.is_empty() && s.agente == Agente::Claude {
+        let mut contenido: Vec<Value> = imagenes
+            .into_iter()
+            .map(|img| json!({"type":"image","source":{"type":"base64","media_type":img.mime,"data":img.datos}}))
+            .collect();
+        contenido.push(json!({"type":"text","text":prompt}));
+        prompt = json!({"type":"user","message":{"role":"user","content":contenido}}).to_string()
+            + "\n";
     }
     thread::spawn(move || {
         let _ = entrada.write_all(prompt.as_bytes());
@@ -614,7 +656,7 @@ fn ejecutar(
             }
         }
         if cancelar.load(Ordering::Relaxed)
-            || (suspendido.is_none() && inicio.elapsed() > Duration::from_secs(600))
+            || (suspendido.is_none() && inicio.elapsed() > limite)
         {
             // SAFETY: solo se cancela el grupo creado para este turno.
             unsafe {
@@ -661,7 +703,8 @@ fn ejecutar(
             }
             s.actividad = actividad;
             s.uso = uso;
-            return respuesta(s.agente, &datos);
+            let pedido = s.mensajes.last().map_or("", String::as_str);
+            return respuesta(s.agente, &datos, pedido);
         }
         thread::sleep(Duration::from_millis(150));
     }
@@ -733,25 +776,29 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
             "Revisa el workspace, el modelo y el mensaje (máximo 64 KB).",
         ));
     }
-    let captura = t.imagen.map(imagen).transpose()?;
+    let capturas = adjuntas::validar(t.imagenes)?;
     let op = &t.opciones;
     if matches!(t.agente, Agente::Gemini | Agente::OpenCode) {
-        if captura.is_some() || op.mcp || !op.esfuerzo.is_empty() {
+        if !capturas.is_empty() || op.mcp || !op.esfuerzo.is_empty() {
             return Err(error("Este proveedor no admite esas opciones en Agents"));
         }
         if !t.autorizado {
             return Err(error("Confirma el uso de la CLI externa"));
         }
     }
-    if op.modo == "Implementar" {
+    if op.modo == COMPLETO && t.agente != Agente::Claude {
+        return Err(error("Acceso completo solo está disponible con Claude"));
+    }
+    let escribe = op.modo == "Implementar" || op.modo == COMPLETO;
+    if escribe {
         c.exigir("workspace.write")?;
     }
-    if (op.modo == "Implementar" || op.mcp) && !t.autorizado {
+    if (escribe || op.mcp) && !t.autorizado {
         return Err(error("Confirma los permisos del turno"));
     }
     if !matches!(
         op.modo.as_str(),
-        "" | "Consultar" | "Planificar" | "Implementar" | "Revisar"
+        "" | "Consultar" | "Planificar" | "Implementar" | "Revisar" | COMPLETO
     ) || op.esfuerzo.len() > 24
         || !op.esfuerzo.bytes().all(|b| b.is_ascii_lowercase())
         || op.agente.starts_with('-')
@@ -793,6 +840,7 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
             uso: Value::Null,
             actividad: vec![],
             imagenes: HashMap::new(),
+            adjuntas: HashMap::new(),
         }
     };
     if s.archivada {
@@ -814,6 +862,13 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
     s.ocupado = true;
     s.fallo = None;
     generadas::descubrir(&mut s, "galeria");
+    if !capturas.is_empty() {
+        let indice = s.mensajes.len();
+        s.adjuntas.insert(
+            indice.to_string(),
+            adjuntas::guardar(&path, indice, &capturas)?,
+        );
+    }
     s.mensajes.push(t.texto);
     guardar(&path, &s)?;
     let pausa = Arc::new(AtomicBool::new(false));
@@ -832,7 +887,7 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
     thread::spawn(move || {
         let lectura = Arc::new(Mutex::new(Lectura::default()));
         let resultado = ejecutar(
-            captura,
+            capturas,
             &mut s,
             &ruta,
             &cancelar,
@@ -903,7 +958,10 @@ fn gestionar_sub(c: &Contexto, t: GestionSub) -> Result<(), Error> {
         ));
     }
     match t.accion.as_str() {
-        "eliminar" => fs::remove_file(path).map_err(error),
+        "eliminar" => {
+            adjuntas::borrar(&path)?;
+            fs::remove_file(path).map_err(error)
+        }
         "archivar" | "restaurar" => {
             h.archivada = t.accion == "archivar";
             guardar(&path, &h)
@@ -916,6 +974,7 @@ fn main() -> io::Result<()> {
         .metodo("listar", listar)
         .metodo("gestionarSubtarea", gestionar_sub)
         .metodo("imagenGenerada", generadas::obtener)
+        .metodo("imagenAdjunta", adjuntas::obtener)
         .metodo("monitor",|c,_:Value|{
           c.exigir("workspace.read")?;
           let activos=ACTIVOS.lock().unwrap();

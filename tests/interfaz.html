@@ -3,6 +3,10 @@
   .marco button[aria-label^="Cerrar "]:hover {
     background: red;
   }
+  /* El Core marca el foco de todos los campos con esta misma prioridad. */
+  :root :is(input:not([type="file"]), textarea, select):focus-visible {
+    outline: 2px solid var(--accent);
+  }
   body {
     --panel: #181e26;
     --win: #10151b;
@@ -103,7 +107,7 @@
                 ? "## Título\n\nTexto **fuerte** y `código` <img src=x onerror=alert(1)>\n\n- uno\n- [x] dos\n\n| A | B |\n| --- | ---: |\n| 1 | 2 |\n\n```ts\nconst a = 1 < 2;\n```\n\n[malo](javascript:alert(1)) [bueno](https://example.com)"
                 : "Respuesta de prueba";
           if (anterior) {
-            if (t.opciones.sintesis && (t.opciones.mcp || t.opciones.coordinar || t.opciones.modo!=="Consultar" || t.imagen)) throw Error("Síntesis con permisos adicionales");
+            if (t.opciones.sintesis && (t.opciones.mcp || t.opciones.coordinar || t.opciones.modo!=="Consultar" || t.imagenes.length)) throw Error("Síntesis con permisos adicionales");
             anterior.opciones=t.opciones;
             anterior.mensajes.push(t.texto, t.opciones.preparar ? "Comprueba el commit del contrato." : respuesta);
           } else {
@@ -282,6 +286,8 @@
       await click(".model");
       await click(".popup .sectiontitle button");
       await button("Consultar");
+      if (q(".popup").textContent.includes("Acceso completo"))
+        throw Error("Codex no admite Acceso completo");
       await button("Implementar");
       const total = chats[0].mensajes.length;
       await enviar("Escritura controlada");
@@ -292,6 +298,27 @@
       await click(".send");
       await button("Permitir una vez");
       if (chats[0].mensajes.length !== total + 2) throw Error("Autorización");
+      // Permitir en la conversación: deja de preguntar hasta cambiar de modo.
+      await enviar("Otra escritura");
+      if (chats[0].mensajes.length !== total + 2) throw Error("Una vez es una sola vez");
+      await button("Permitir en esta conversación");
+      await enviar("Sin preguntar");
+      if (q(".ag-wait") || chats[0].mensajes.length !== total + 6)
+        throw Error("Permiso de la conversación");
+      for (const modo of ["Consultar", "Implementar"]) {
+        await click('[aria-label^="Modo: "]');
+        [...document.querySelectorAll(".popup button")]
+          .find((b) => b.textContent.includes(modo))
+          .click();
+        await wait();
+      }
+      await enviar("Vuelve a preguntar");
+      if (!q(".ag-wait")) throw Error("El permiso termina al cambiar de modo");
+      await button("Denegar");
+      const campoDenegado = q("textarea");
+      campoDenegado.value = "";
+      campoDenegado.dispatchEvent(new Event("input"));
+      await wait();
       const tab = ".ag-bar .ag-tab[aria-selected=true]";
       async function editar(nombre, key) {
         q(tab).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
@@ -576,6 +603,12 @@
         campo.dispatchEvent(new Event("input", { bubbles: true }));
         await pulsar(".of-chat form .principal", "Enviar");
       };
+      q(".of-chat textarea").focus();
+      igual(
+        getComputedStyle(q(".of-chat textarea")).outlineStyle,
+        "none",
+        "Un solo borde al escribir en la oficina",
+      );
       await escribirChat("Hola");
       await pausa();
       igual(!!q(".ag-info"), false, "Permiso sin abrir el panel");
@@ -770,8 +803,15 @@
       el.argos.invocar=async (m,t)=>{
         if(m==="externas" && t.agente==="Claude") return [{id:"cli",titulo:tituloCli}];
         if(m==="importar"){
-          chats.push({...chat("cli"),agente:"Claude",hilo:"cli",mensajes:["<command-name>/model</command-name>","Hola"]});
+          const previa=chats.find(c=>c.id==="cli");
+          if(previa) chats=chats.map(c=>c!==previa||c.mensajes.length>2?c:{...c,mensajes:[...c.mensajes,"Sigue en la terminal","Hecho allí"]});
+          else chats.push({...chat("cli"),agente:"Claude",hilo:"cli",mensajes:["<command-name>/model</command-name>","Hola"]});
           return "cli";
+        }
+        if(m==="imagenAdjunta") return invocarOriginal("imagenGenerada",t);
+        if(m==="enviar" && t.imagenes.length){
+          chats=chats.map(c=>c.id!==t.id?c:{...c,adjuntas:{[c.mensajes.length]:t.imagenes.map((_,i)=>i+".png")},mensajes:[...c.mensajes,t.texto,"Vistas"]});
+          return;
         }
         return invocarOriginal(m,t);
       };
@@ -791,6 +831,41 @@
       await verClaude();
       igual(q(".hist-fila b").textContent,tituloCli,"Actualizar nombre externo");
       await click(".hist-fila .item");
+      await wait();
+      igual(chats.length,1,"Reabrir sin duplicar");
+      igual(q('[data-chat="cli"]').textContent.includes("Hecho allí"),true,"Traer lo hablado en la terminal");
+      // Acceso completo se ofrece con Claude, se distingue y pide permiso.
+      const modo=()=>q('[aria-label^="Modo: "]');
+      await click('[aria-label^="Modo: "]');
+      await pulsar(".popup button","Acceso completo");
+      igual(modo().classList.contains("completo"),true,"Aviso de Acceso completo");
+      await enviar("Publica todo");
+      igual(q(".ag-info").textContent.includes("cualquier comando en la terminal"),true,"Explicar Acceso completo");
+      igual(q(".ag-info").textContent.includes("Permitir en esta conversación"),false,"Acceso completo pregunta siempre");
+      await pulsar(".ag-info button","Denegar");
+      igual(chats[0].mensajes.length,4,"Acceso completo denegado");
+      await enviar("Segundo turno de terminal");
+      igual(!!q(".ag-wait"),true,"Acceso completo vuelve a pedir permiso");
+      await pulsar(".ag-info button","Denegar");
+      igual(chats[0].mensajes.length,4,"Segundo turno denegado");
+      await click('[aria-label^="Modo: "]');
+      await pulsar(".popup button","Consultar");
+      igual(modo().classList.contains("completo"),false,"Volver a Consultar");
+      // Varias imágenes en un mensaje: se ven antes de enviarlas y después, con él.
+      const png=Uint8Array.from(atob((await invocarOriginal("imagenGenerada")).split(",")[1]),c=>c.charCodeAt(0));
+      const elegidas=new DataTransfer();
+      for(const n of ["a","b","c","d"]) elegidas.items.add(new File([png],n+".png",{type:"image/png"}));
+      const selector=q('[data-chat="cli"] input[type=file]');
+      selector.files=elegidas.files;
+      selector.dispatchEvent(new Event("change"));
+      for(let i=0;i<20 && document.querySelectorAll(".ag-adjuntos img").length<4;i++) await wait();
+      igual(document.querySelectorAll(".ag-adjuntos img").length,4,"Adjuntar varias imágenes");
+      await click(".ag-adjuntos button");
+      igual(document.querySelectorAll(".ag-adjuntos img").length,3,"Quitar una imagen");
+      await enviar("Mira estas");
+      await wait();
+      igual(document.querySelectorAll(".ag-enviadas img").length,3,"Imágenes en el mensaje enviado");
+      igual(!!q(".ag-adjuntos"),false,"Borrador sin imágenes tras enviar");
       await editar("Mi alias","Enter");
       await verClaude();
       igual(q(".hist-fila b").textContent,"Mi alias","Respetar nombre de Argos");

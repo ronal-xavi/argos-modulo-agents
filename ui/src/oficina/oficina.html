@@ -114,7 +114,13 @@
     <div #mensajes class="of-mensajes" tabindex="0">
       @if (visibles()[0]?.i) {
       <button type="button" class="of-antes" (click)="anteriores()">Ver mensajes anteriores</button>
-      } @for (m of visibles(); track m.i) { @if (m.i % 2 === 0) {
+      } @for (m of visibles(); track m.i) { @if (m.i % 2 === 0) { @if (s.adjuntas?.[m.i]; as enviadas) {
+      <div class="of-enviadas">
+        @for (archivo of enviadas; track archivo) {
+        <ag-imagen [idChat]="s.id" [nombre]="archivo" [adjunta]="true" />
+        }
+      </div>
+      }
       <div class="of-mio">{{ m.texto }}</div>
       } @else if (m.texto) {
       <ag-md [texto]="m.texto" />
@@ -136,6 +142,9 @@
       <div>
         <button type="button" (click)="decidir(s.id, false)">Denegar</button
         ><button type="button" class="principal" (click)="decidir(s.id, true)">Permitir una vez</button>
+        @if (sol.carpeta !== undefined) {
+        <button type="button" title="No vuelve a preguntar hasta que cambies de modo o salgas de Agents" (click)="decidir(s.id, true, true)">Permitir en esta conversación</button>
+        }
       </div>
     </div>
     } @else if (porRevisar(s)) {
@@ -147,21 +156,28 @@
     </div>
     }
     <form (submit)="$event.preventDefault(); enviar(s)">
-      @if (panel().imagenes()[s.id]; as src) {
-      <button type="button" class="of-foto" title="Quitar imagen" aria-label="Quitar imagen" (click)="panel().quitarImagen(s)">
-        <img [src]="src" alt="" />
-      </button>
+      @if (panel().imagenes()[s.id]; as adjuntos) {
+      <div class="of-fotos">
+        @for (src of adjuntos; track $index) {
+        <button type="button" class="of-foto" title="Quitar imagen" [attr.aria-label]="'Quitar imagen ' + ($index + 1)" (click)="panel().quitarImagen(s, $index)">
+          <img [src]="src" alt="" />
+        </button>
+        }
+      </div>
       } @if (panel().cola[s.id]?.length; as n) {
       <small>{{ n === 1 ? "1 mensaje en cola" : n + " mensajes en cola" }}</small>
       }
       <div class="of-linea">
         <label title="Adjuntar imagen">
           <svg aria-hidden="true"><use href="#aa-ag-clip" /></svg>
-          <input #foto type="file" accept="image/png,image/jpeg" aria-label="Adjuntar imagen" (change)="adjuntar(s, foto.files); foto.value = ''" />
+          <input #foto type="file" multiple accept="image/png,image/jpeg" aria-label="Adjuntar imagen" (change)="adjuntar(s, foto.files); foto.value = ''" />
         </label>
         <textarea
           #campo
           rows="1"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
           [placeholder]="s.ocupado ? 'Se enviará cuando termine…' : 'Escribe un mensaje…'"
           [attr.aria-label]="'Mensaje para ' + panel().titulo(s)"
           [value]="panel().notas[s.id] || ''"

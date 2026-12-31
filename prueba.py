@@ -39,7 +39,7 @@ elif 'exec' in args:
     else: assert 'read-only' in args
     if prompt=='captura':
         ruta=next(a for a in args if a.startswith('--image=')).split('=',1)[1]
-        assert 'resume' in args and '--image' not in args
+        assert 'resume' in args and '--image' not in args and sum(a.startswith('--image=') for a in args)==3
         with open(ruta,'rb') as f: assert f.read(4)==bytes([137,80,78,71])
     print(json.dumps(dict(type='thread.started',thread_id=hilo)))
     print(json.dumps(dict(type='item.completed',item=dict(type='agent_message',text='ok'))))
@@ -56,9 +56,14 @@ else:
     elif 'mandale a @codex' in prompt:
         assert 'solo el borrador' in prompt and 'Equipo disponible' not in prompt
         assert args[args.index('--tools')+1]=='' and '--strict-mcp-config' in args
+    elif prompt=='todo':
+        for op in ['--tools','--allowedTools']: assert args[args.index(op)+1]=='Read,Grep,Glob,Write,Edit,Bash'
     else:
         assert 'Read,Grep,Glob' in args
-    if '--input-format' in args: assert json.loads(prompt)['message']['content'][0]['type']=='image'
+    if prompt in ('/compact','vacio'):
+        print(json.dumps(dict(result='',session_id=hilo)))
+        sys.exit()
+    if '--input-format' in args: assert [c['type'] for c in json.loads(prompt)['message']['content']]==['image']*3+['text']
     print(json.dumps(dict(result='ok',session_id=hilo)))
 """)
         path.chmod(0o700)
@@ -120,10 +125,30 @@ else:
     rpc("enviar",dict(edit,autorizado=True),ok=False)
     rpc("enviar",dict(edit,autorizado=True),write=True);fin()
     assert next(x for x in rpc('listar') if x['id']==padre['id'])['mensajes'][-1]=='ok'
+    # Acceso completo: solo Claude, con permiso de escritura y autorización del turno.
+    todo=dict(padre,id=str(uuid.uuid4()),agente='Claude',texto='todo',opciones=dict(modo='Acceso completo'))
+    rpc('enviar',todo,write=True,ok=False)
+    rpc('enviar',dict(todo,autorizado=True),ok=False)
+    rpc('enviar',dict(todo,id=str(uuid.uuid4()),agente='Codex',autorizado=True),write=True,ok=False)
+    rpc('enviar',dict(todo,autorizado=True),write=True);fin()
+    def ultimo(): return next(x for x in rpc('listar') if x['id']==todo['id'])
+    assert ultimo()['mensajes'][-1]=='ok',ultimo()
+    # /compact termina bien sin texto; una petición normal sin respuesta sigue siendo un fallo.
+    rpc('enviar',dict(todo,texto='/compact',opciones={}));fin()
+    assert not ultimo()['fallo'] and ultimo()['mensajes'][-1].startswith('Conversación compactada')
+    rpc('enviar',dict(todo,texto='vacio',opciones={}));fin()
+    assert ultimo()['fallo']=='Respuesta incompleta del proveedor.'
     for chat in [padre,hija]:
-        rpc("enviar",dict(chat,imagen="data:image/jpeg;base64,YQ=="),ok=False)
-        rpc("enviar",dict(chat,texto="captura",imagen="data:image/png;base64,iVBORw0KGgo="));fin()
-        assert next(x for x in rpc("listar") if x["id"]==chat["id"])["mensajes"][-1]=="ok"
+        rpc("enviar",dict(chat,imagenes=["data:image/jpeg;base64,YQ=="]),ok=False)
+        png="data:image/png;base64,iVBORw0KGgo="
+        rpc("enviar",dict(chat,texto="captura",imagenes=[png]*3));fin()
+        enviado=next(x for x in rpc("listar") if x["id"]==chat["id"])
+        assert enviado["mensajes"][-1]=="ok"
+        # Las imágenes quedan con su mensaje y se pueden volver a mostrar.
+        nombres=enviado["adjuntas"][str(len(enviado["mensajes"])-2)]
+        assert len(nombres)==3 and all(rpc("imagenAdjunta",dict(id=chat["id"],nombre=n))==png for n in nombres)
+        rpc("imagenAdjunta",dict(id=chat["id"],nombre="../"+chat["id"]+".json"),ok=False)
+        rpc("imagenAdjunta",dict(id=chat["id"],nombre=nombres[0]),ws="otro",ok=False)
     skill=dict(nombre="mi-skill",workspace="w",agente="Codex")
     contenido="---\nname: mi-skill\ndescription: Prueba\n---\nHola"
     rpc("skill",dict(skill,contenido=contenido),ok=False)
@@ -155,6 +180,14 @@ else:
     assert rpc('externas',consulta)[0]['id']==externo
     assert rpc('importar',dict(consulta,id=externo))==externo
     assert next(x for x in rpc('listar') if x['id']==externo)['mensajes']==['hola','respuesta','en subcarpeta','hecho']
+    # Sigue en la terminal con una captura enorme: al reabrirla llega lo que faltaba.
+    captura=[dict(type='image',source=dict(data='A'*33_000_000)),dict(type='text',text='mira')]
+    with (carpeta/(externo+'.jsonl')).open('a') as f:
+        for tipo,contenido_nuevo in [('user',captura),('assistant','visto')]:
+            print(json.dumps(dict(type=tipo,sessionId=externo,cwd=tmp,message=dict(content=contenido_nuevo))),file=f)
+    for _ in range(2):
+        rpc('importar',dict(consulta,id=externo))
+        assert next(x for x in rpc('listar') if x['id']==externo)['mensajes']==['hola','respuesta','en subcarpeta','hecho','mira','visto']
     muestra=str(uuid.uuid4())
     archivo=carpeta/(muestra+'.jsonl')
     def anotar(tipo,**datos):
@@ -246,6 +279,7 @@ else:
     rpc('gestionarHistorial',dict(consulta,id=retirado['id'],local=True,accion='eliminar'),write=True)
     rpc('gestionarSubtarea',dict(sub,accion='eliminar',mensajes=len(mio(hija)['mensajes'])),write=True)
     assert not any(x['id']==hija['id'] for x in rpc('listar'))
+    assert [p.name for p in Path(tmp).glob('ws-*/*.adjuntos')]==[padre['id']+'.adjuntos']
     assert mio(padre)['mensajes']
     # Un registro dañado no oculta los demás.
     total=len(rpc('listar'))

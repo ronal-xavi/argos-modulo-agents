@@ -509,6 +509,7 @@ ag-oficina {
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 8px;
   }
   .of-aviso > div > span {
@@ -521,7 +522,23 @@ ag-oficina {
     padding: 10px;
     border-top: 1px solid var(--line);
   }
+  .of-fotos,
+  .of-enviadas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .of-fotos {
+    max-height: 104px;
+    overflow: auto;
+  }
+  .of-enviadas {
+    align-self: flex-end;
+    justify-content: flex-end;
+    max-width: 86%;
+  }
   .of-foto {
+    flex: none;
     width: 48px;
     height: 48px;
     padding: 0;
@@ -568,8 +585,9 @@ ag-oficina {
     opacity: 0;
     cursor: pointer;
   }
+  /* El foco ya se ve en el borde de .of-linea. El Core marca todos los campos con más prioridad. */
   .of-linea textarea:focus-visible {
-    outline: none;
+    outline: none !important;
   }
   .of-linea textarea {
     flex: 1;

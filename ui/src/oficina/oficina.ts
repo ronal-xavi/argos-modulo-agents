@@ -411,7 +411,7 @@ export class Oficina {
     if (!texto || p.pendientes.has(s.id)) return;
     if (s.ocupado) {
       if (p.imagenes()[s.id]) {
-        p.fallar("Envía la imagen cuando termine el turno activo");
+        p.fallar("Envía las imágenes cuando termine el turno activo");
         return;
       }
       (p.cola[s.id] ??= []).push(texto);
@@ -431,8 +431,8 @@ export class Oficina {
         true,
       );
   }
-  decidir(id: string, si: boolean) {
-    this.panel().decidir(id, si);
+  decidir(id: string, si: boolean, recordar = false) {
+    this.panel().decidir(id, si, recordar);
     this.motor?.decirA(
       id,
       si ? "¡Gracias, jefe!" : "Entendido, no lo hago.",

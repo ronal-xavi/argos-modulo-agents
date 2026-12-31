@@ -11,7 +11,7 @@ import {
 import { registrarModulo } from "@argos/ui";
 
 import { NgTemplateOutlet } from "@angular/common";
-import { Chat, Agent } from "./control";
+import { Chat, Agent, COMPLETO } from "./control";
 import { Oficina } from "./oficina/oficina";
 import { leerPreferencias } from "./oficina/preferencias";
 import { Equipo } from "./equipo";
@@ -390,6 +390,25 @@ class Agents extends Equipo {
     this.guardar();
     this.bajar();
   }
+  /** Abre desde el historial y añade lo que se haya hablado después en la terminal. */
+  async abrirGuardada(s: Chat) {
+    this.abrir(s);
+    if (s.agente !== "Claude" || s.hilo !== s.id || s.ocupado) return;
+    const e = this.epoca;
+    try {
+      await this.api.invocar("importar", {
+        workspace: this.ws()?.id,
+        agente: s.agente,
+        id: s.id,
+      });
+    } catch {
+      // Claude ya no tiene el registro: se conserva la copia de Agents.
+      return;
+    }
+    if (e !== this.epoca) return;
+    await this.refrescar();
+    if (e === this.epoca && this.seleccion() === s.id) this.bajar();
+  }
   crear(agente: Agent, padre: string | null = null, enfocar = true) {
     const s = {
       id: crypto.randomUUID(),
@@ -474,7 +493,7 @@ class Agents extends Equipo {
       return;
     }
     const modelo = this.modelo(s);
-    const imagen = directo ? undefined : this.imagenes()[s.id];
+    const imagenes = directo ? undefined : this.imagenes()[s.id];
     const preparar = !s.padre && !!this.destinoEncargo(texto);
     const opciones = {
       ...this.op(s),
@@ -493,12 +512,23 @@ class Agents extends Equipo {
     const epoca = this.epoca;
     let enviado = false;
     const autorizado =
-      this.externo(s.agente) || opciones.modo === "Implementar" || opciones.mcp;
+      this.externo(s.agente) ||
+      opciones.modo === "Implementar" ||
+      opciones.modo === COMPLETO ||
+      opciones.mcp;
+    // MCP, las CLI externas y Acceso completo preguntan siempre.
+    const recordable =
+      !this.externo(s.agente) &&
+      opciones.modo === "Implementar" &&
+      !opciones.mcp;
+    const permitida =
+      recordable && this.permitidas.has(s.id) && this.permitidas.get(s.id) === opciones.sub;
     this.pendientes.add(s.id);
     this.error.set("");
     try {
       if (
         autorizado &&
+        !permitida &&
         (!(await this.solicitar(
           s,
           (directo
@@ -515,9 +545,13 @@ class Agents extends Equipo {
             (opciones.modo === "Implementar"
               ? "Puede editar archivos y ejecutar herramientas. "
               : "") +
+            (opciones.modo === COMPLETO
+              ? "Podrá editar archivos y ejecutar cualquier comando en la terminal, incluso borrar archivos o publicar, sin volver a preguntarte en este turno. "
+              : "") +
             (opciones.mcp
               ? "Se cargará la configuración local de la CLI y sus servidores MCP."
               : ""),
+          recordable,
         )) ||
           this.ws()?.id !== workspace)
       )
@@ -534,7 +568,7 @@ class Agents extends Equipo {
       await this.api.invocar("enviar", {
         opciones,
         autorizado,
-        imagen,
+        imagenes: imagenes ?? [],
         id: s.id,
         padre: s.padre,
         agente: s.agente,
@@ -546,7 +580,7 @@ class Agents extends Equipo {
       if (directo && s.padre && this.epoca === epoca)
         this.informar(s.padre, "Enviado a " + this.titulo(s));
       if (this.epoca !== epoca || this.ws()?.id !== workspace) return;
-      if (imagen && this.imagenes()[s.id] === imagen) this.quitarImagen(s);
+      if (imagenes && this.imagenes()[s.id] === imagenes) this.quitarImagen(s);
       if (!directo && this.notas[s.id]?.trim() === texto) this.notas[s.id] = "";
       await this.refrescar();
     } catch (e) {

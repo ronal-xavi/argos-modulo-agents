@@ -429,11 +429,10 @@ pub fn externas(c: &Contexto, p: Consulta) -> Result<Value, Error> {
                         }
                         continue;
                     }
-                    for l in BufReader::new(f.take(32_000_000))
-                        .lines()
-                        .map_while(Result::ok)
-                    {
-                        let Ok(v) = serde_json::from_str::<Value>(&l) else {
+                    // Sin tope: las capturas van dentro del registro y lo último que se dijo
+                    // está al final. Se lee línea a línea y solo se conserva el texto.
+                    for l in BufReader::new(f).split(b'\n').map_while(Result::ok) {
+                        let Ok(v) = serde_json::from_slice::<Value>(&l) else {
                             continue;
                         };
                         // La sesión pertenece a la carpeta donde empezó, aunque después
@@ -475,12 +474,31 @@ pub fn importar(c: &Contexto, p: Consulta) -> Result<String, Error> {
     let id = p.id.clone().ok_or_else(|| error("Falta el hilo"))?;
     let agente = p.agente;
     let path = archivo(&carpeta(c)?, &id)?;
-    let mensajes: Vec<String> = serde_json::from_value(externas(c, p)?).map_err(error)?;
+    let mut mensajes: Vec<String> = serde_json::from_value(externas(c, p)?).map_err(error)?;
     if mensajes.is_empty() {
         return Err(error("No se encontraron mensajes visibles"));
     }
-    let _lock = ACTIVOS.lock().unwrap();
-    if !path.exists() {
+    let trabajos = ACTIVOS.lock().unwrap();
+    if path.exists() {
+        // La conversación pudo seguir en la terminal desde la última copia.
+        let mut chat = leer(&path)?;
+        if agente == Agente::Claude
+            && chat.agente == agente
+            && chat.hilo.as_deref() == Some(id.as_str())
+            && !trabajos.contains_key(&path)
+        {
+            // Tras /compact, el registro acaba en un resumen interno todavía sin respuesta.
+            if mensajes.len() % 2 == 1 && mensajes.last().is_some_and(|m| !titulo_visible(m.trim()))
+            {
+                mensajes.pop();
+            }
+            if let Some((completa, posiciones)) = completar(&chat.mensajes, &mensajes) {
+                chat.mensajes = completa;
+                adjuntas::mover(&mut chat, &posiciones);
+                guardar(&path, &chat)?
+            }
+        }
+    } else {
         guardar(
             &path,
             &Chat {
@@ -498,10 +516,67 @@ pub fn importar(c: &Contexto, p: Consulta) -> Result<String, Error> {
                 uso: Value::Null,
                 actividad: vec![],
                 imagenes: HashMap::new(),
+                adjuntas: HashMap::new(),
             },
         )?
     }
     Ok(id)
+}
+/// Añade a la copia lo que solo está en el registro de la CLI. Los turnos hechos en Agents se
+/// conservan como están; `None` si no hay nada que añadir o no se sabe dónde colocarlo.
+/// Los índices pares son del usuario y los impares, del agente. También devuelve la posición
+/// nueva de cada mensaje de la copia.
+fn completar(copia: &[String], nueva: &[String]) -> Option<(Vec<String>, Vec<usize>)> {
+    // Una respuesta copiada a medias cuenta como la misma.
+    let mut n = copia
+        .iter()
+        .zip(nueva)
+        .enumerate()
+        .take_while(|(i, (a, b))| a == b || i % 2 == 1 && b.starts_with(a.as_str()))
+        .count();
+    if n == copia.len() {
+        return (nueva != copia).then(|| (nueva.to_vec(), (0..n).collect()));
+    }
+    n -= n % 2;
+    let mut posiciones: Vec<usize> = (0..n).collect();
+    // Se busca desde el final: el registro guarda la respuesta entera y Agents, su último texto.
+    let propios: Vec<&[String]> = copia[n..].chunks(2).collect();
+    let mut lugares = vec![None; propios.len()];
+    let mut hasta = nueva.len();
+    for (par, lugar) in propios.iter().zip(&mut lugares).rev() {
+        let pedido = par[0].trim();
+        let contestado = par.get(1).map_or("", |r| r.trim());
+        *lugar = (n..hasta).rev().filter(|j| j % 2 == 0).find(|&j| {
+            if contestado.is_empty() {
+                nueva[j].trim() == pedido
+            } else {
+                nueva[j].contains(pedido)
+                    && nueva
+                        .get(j + 1)
+                        .is_some_and(|r| r.trim_end().ends_with(contestado))
+            }
+        });
+        hasta = lugar.unwrap_or(hasta);
+    }
+    if lugares.iter().all(Option::is_none) {
+        return None;
+    }
+    let mut salida = nueva[..n].to_vec();
+    let mut leido = n;
+    for (par, lugar) in propios.iter().zip(lugares) {
+        if let Some(j) = lugar {
+            salida.extend_from_slice(&nueva[leido..j]);
+            leido = j + par.len();
+        }
+        posiciones.extend(salida.len()..salida.len() + par.len());
+        salida.extend_from_slice(par);
+    }
+    let resto = nueva.get(leido..).unwrap_or_default();
+    if !resto.is_empty() && salida.len() % 2 != leido % 2 {
+        salida.push(String::new());
+    }
+    salida.extend_from_slice(resto);
+    (salida != copia).then_some((salida, posiciones))
 }
 /// La carpeta del registro es la del workspace o está dentro de ella.
 fn dentro(cwd: &Value, dir: &Path) -> bool {
@@ -683,14 +758,58 @@ pub fn gestionar(c: &Contexto, g: Gestion) -> Result<(), Error> {
             }
             if g.local {
                 for hijo in hijos {
+                    adjuntas::borrar(&hijo)?;
                     fs::remove_file(hijo).map_err(error)?;
                 }
+                adjuntas::borrar(&path)?;
                 fs::remove_file(path).map_err(error)?;
             }
         }
         _ => return Err(error("Acción de historial no admitida")),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod copias {
+    use super::completar;
+
+    fn v(m: &[&str]) -> Vec<String> {
+        m.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn agrega_lo_que_falta_al_final() {
+        let nueva = v(&["hola", "uno\ndos", "sigue", "hecho"]);
+        assert_eq!(
+            completar(&v(&["hola", "uno"]), &nueva),
+            Some((nueva.clone(), vec![0, 1]))
+        );
+        assert_eq!(completar(&nueva, &nueva), None);
+    }
+
+    #[test]
+    fn intercala_lo_que_falta_y_conserva_los_turnos_de_agents() {
+        let copia = v(&["hola", "uno", "por que?", "final", "/compact", "Listo"]);
+        let nueva = v(&[
+            "hola", "uno\ndos", "si", "publicado", "por que?", "leo\nfinal", "despues", "ok",
+        ]);
+        let completa = v(&[
+            "hola", "uno\ndos", "si", "publicado", "por que?", "final", "/compact", "Listo",
+            "despues", "ok",
+        ]);
+        assert_eq!(
+            completar(&copia, &nueva),
+            Some((completa.clone(), vec![0, 1, 4, 5, 6, 7]))
+        );
+        assert_eq!(completar(&completa, &nueva), None);
+    }
+
+    #[test]
+    fn no_toca_una_copia_que_no_reconoce() {
+        let nueva = v(&["hola", "uno", "otra", "cosa"]);
+        assert_eq!(completar(&v(&["hola", "uno", "propio", "mío"]), &nueva), None);
+    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 import { definirMarco } from "./permanencia";
 import { CambiosTurno } from "./cambios";
+import { Comparacion } from "./comparacion";
 import { ImagenGenerada } from "./imagen";
 import { Markdown, plano } from "./markdown";
 import {
@@ -9,6 +10,8 @@ import {
   inject,
   signal,
   computed,
+  effect,
+  untracked,
 } from "@angular/core";
 import { registrarModulo } from "@argos/ui";
 
@@ -19,7 +22,7 @@ import { leerPreferencias } from "./oficina/preferencias";
 import { Equipo } from "./equipo";
 @Component({
   selector: "ag-panel",
-  imports: [CambiosTurno, ImagenGenerada, Markdown, NgTemplateOutlet, Oficina],
+  imports: [CambiosTurno, Comparacion, ImagenGenerada, Markdown, NgTemplateOutlet, Oficina],
   templateUrl: "./panel.html",
   styleUrl: "./panel.css",
 })
@@ -300,7 +303,33 @@ class Agents extends Equipo {
       this.revision++;
       off.forEach((fn) => fn());
     });
+    // Las respuestas anteriores a este cuadro lo recuperan al ver su conversación.
+    effect(() => {
+      const s = this.porId().get(this.seleccion());
+      if (s) untracked(() => void this.recuperarCambios(s));
+    });
     this.cargar();
+  }
+  private cambiosPedidos = new Set<string>();
+  private async recuperarCambios(s: Chat) {
+    const clave = s.id + ":" + s.mensajes.length;
+    if (
+      s.agente !== "Claude" || !s.hilo || s.ocupado || s.cambios_leidos ||
+      this.cambiosPedidos.has(clave)
+    )
+      return;
+    this.cambiosPedidos.add(clave);
+    const e = this.epoca;
+    try {
+      const n = await this.api.invocar<number>("recuperarCambios", {
+        workspace: this.ws()?.id,
+        agente: s.agente,
+        id: s.id,
+      });
+      if (n && e === this.epoca) await this.refrescar();
+    } catch {
+      // Es un añadido: sin él, la conversación se ve igual que antes.
+    }
   }
   cargar() {
     this.retornos.clear();

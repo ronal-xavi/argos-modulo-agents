@@ -2,16 +2,11 @@ import {
   Component,
   ViewEncapsulation,
   computed,
-  inject,
   input,
-  linkedSignal,
-  effect,
+  output,
   signal,
-  untracked,
 } from "@angular/core";
-import { ARGOS } from "@argos/ui";
 import { nombreRuta } from "./codigo";
-import { Markdown } from "./markdown";
 
 export interface ArchivoCambiado {
   ruta: string;
@@ -24,95 +19,72 @@ export interface ArchivoCambiado {
 export interface Cambios {
   registro: number;
   archivos: ArchivoCambiado[];
-}
-interface Detalle {
-  diff: string;
-  parcial: boolean;
-  protegido: boolean;
+  /** Repuesto desde el registro de Claude, que no detalla lo que cambió un comando. */
+  recuperado?: boolean;
 }
 
-/** Archivos que modificó una respuesta. Las líneas se piden al desplegar el primero. */
+const VISIBLES = 8;
+
+/** Tarjeta con los archivos que modificó una respuesta. Las líneas se ven en el panel lateral. */
 @Component({
   selector: "ag-cambios",
-  imports: [Markdown],
   template: `
     <section aria-label="Archivos modificados">
       <header>
-        <svg aria-hidden="true"><use href="#aa-ag-lapiz" /></svg>
-        <b>{{ titulo() }}</b>
-        @if (cuenta(); as c) {
-          <span class="mas">+{{ c.mas }}</span><span class="menos">−{{ c.menos }}</span>
-        }
+        <span class="cx-insignia">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM12 7v6M9 10h6M9 16.5h6" /></svg>
+        </span>
+        <div>
+          <b>{{ titulo() }}</b>
+          @if (cuenta(); as c) {
+            <span class="cx-cuenta"><span class="mas">+{{ c.mas }}</span><span class="menos">−{{ c.menos }}</span></span>
+          }
+        </div>
+        <button type="button" class="cx-ver" [attr.aria-pressed]="abierta()" (click)="ver.emit(undefined)">
+          {{ abierta() ? "Ocultar cambios" : "Ver cambios" }}
+        </button>
       </header>
       @for (a of visibles(); track a.ruta) {
-        @if (a.mas === null) {
-          <div class="fila">
-            <svg aria-hidden="true"><use href="#aa-file" /></svg>
-            <span class="ruta" [title]="a.ruta" [innerHTML]="nombre(a.ruta)"></span>
-            @if (a.nuevo) { <small>Nuevo</small> } @else if (a.borrado) { <small class="borrado">Eliminado</small> }
-          </div>
-        } @else {
-          <button type="button" class="fila" [attr.aria-expanded]="abiertos().has($index)" (click)="alternar($index)">
-            <svg aria-hidden="true"><use href="#aa-chevR" /></svg>
-            <svg aria-hidden="true"><use href="#aa-file" /></svg>
-            <span class="ruta" [title]="a.ruta" [innerHTML]="nombre(a.ruta)"></span>
-            @if (a.nuevo) { <small>Nuevo</small> } @else if (a.borrado) { <small class="borrado">Eliminado</small> }
-            <span class="mas">+{{ a.mas }}</span><span class="menos">−{{ a.menos }}</span>
-          </button>
-          @if (abiertos().has($index)) {
-            @if (detalles()?.[$index]; as d) {
-              @if (d.protegido) {
-                <p>Archivo protegido: sus líneas no se guardan.</p>
-              } @else if (d.diff) {
-                <ag-md tipo="cambios" [texto]="'diff --git a/' + a.ruta + ' b/' + a.ruta + '\\n' + d.diff" />
-              }
-              @if (d.parcial) { <p>Son demasiadas líneas: no se muestran todas.</p> }
-            } @else {
-              <p>{{ fallo() ? "No se pudieron leer los cambios." : "Cargando cambios…" }}</p>
-            }
+        <button type="button" class="fila" [title]="'Ver los cambios de ' + a.ruta" (click)="ver.emit(a.ruta)">
+          <span class="cx-ruta" [innerHTML]="nombre(a.ruta)"></span>
+          @if (a.nuevo) { <small>Nuevo</small> } @else if (a.borrado) { <small class="borrado">Eliminado</small> }
+          @if (a.mas !== null) {
+            <span class="cx-cuenta"><span class="mas">+{{ a.mas }}</span><span class="menos">−{{ a.menos }}</span></span>
           }
-        }
+        </button>
       }
       @if (cambios().archivos.length > visibles().length) {
         <button type="button" class="fila" (click)="todos.set(true)">
-          Ver {{ cambios().archivos.length - visibles().length }} archivos más
+          Mostrar {{ cambios().archivos.length - visibles().length }} más
         </button>
+      }
+      @if (cambios().recuperado) {
+        <p>Recuperado del historial. No incluye lo que cambiaran los comandos de la terminal.</p>
       }
     </section>
   `,
   styleUrl: "./cambios.css",
-  // Contiene ag-md, que tampoco se encapsula. Todo cuelga de ag-cambios.
+  // Las rutas insertadas no llevan los atributos de Angular. Todo cuelga de ag-cambios.
   encapsulation: ViewEncapsulation.None,
 })
 export class CambiosTurno {
-  idChat = input.required<string>();
   cambios = input.required<Cambios>();
-  /** La última respuesta muestra desplegado su primer archivo. */
-  abierto = input(false);
-  private api = inject(ARGOS);
-  detalles = signal<Detalle[] | null>(null);
-  fallo = signal(false);
+  /** El panel lateral está mostrando esta respuesta. */
+  abierta = input(false);
+  /** Archivo pulsado, o nada para verlos todos. */
+  ver = output<string | undefined>();
   todos = signal(false);
-  private registro = computed(() => this.cambios().registro);
-  abiertos = linkedSignal<number, Set<number>>({
-    source: this.registro,
-    computation: () =>
-      new Set(
-        untracked(
-          () => this.abierto() && this.cambios().archivos[0]?.mas != null,
-        )
-          ? [0]
-          : [],
-      ),
+  nombre = nombreRuta;
+  visibles = computed(() => {
+    const a = this.cambios().archivos;
+    // Por uno solo no merece la pena un botón.
+    return this.todos() || a.length <= VISIBLES + 1 ? a : a.slice(0, VISIBLES);
   });
-  visibles = computed(() =>
-    this.todos() ? this.cambios().archivos : this.cambios().archivos.slice(0, 12),
-  );
   titulo = computed(() => {
     const n = this.cambios().archivos.length;
     // El módulo guarda 500 como máximo.
-    if (n >= 500) return "500 archivos modificados o más";
-    return n === 1 ? "1 archivo modificado" : n + " archivos modificados";
+    if (n >= 500) return "Se editaron 500 archivos o más";
+    return n === 1 ? "Se editó 1 archivo" : `Se editaron ${n} archivos`;
   });
   cuenta = computed(() => {
     const con = this.cambios().archivos.filter((a) => a.mas !== null);
@@ -123,26 +95,4 @@ export class CambiosTurno {
         }
       : null;
   });
-  nombre = nombreRuta;
-  constructor() {
-    effect((limpiar) => {
-      const id = this.idChat(),
-        registro = this.registro();
-      if (!this.abiertos().size || untracked(this.detalles)) return;
-      let vigente = true;
-      limpiar(() => (vigente = false));
-      this.fallo.set(false);
-      this.api
-        .invocar<Detalle[]>("cambiosTurno", { id, registro })
-        .then((d) => vigente && this.detalles.set(d))
-        .catch(() => vigente && this.fallo.set(true));
-    });
-  }
-  alternar(i: number) {
-    this.abiertos.update((v) => {
-      const x = new Set(v);
-      if (!x.delete(i)) x.add(i);
-      return x;
-    });
-  }
 }

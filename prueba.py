@@ -245,6 +245,28 @@ else:
     for _ in range(2):
         rpc('importar',dict(consulta,id=externo))
         assert next(x for x in rpc('listar') if x['id']==externo)['mensajes']==['hola','respuesta','en subcarpeta','hecho','mira','visto']
+    # Los cambios de respuestas pasadas salen del registro, sin confundir turnos repetidos.
+    pasada=str(uuid.uuid4())
+    def linea(tipo,contenido,**mas): print(json.dumps(dict(type=tipo,sessionId=pasada,cwd=tmp,message=dict(content=contenido))|mas),file=f)
+    def edicion(ruta,**r): linea('user',[dict(type='tool_result',content='ok')],toolUseResult=dict(filePath=tmp+'/'+ruta,structuredPatch=[dict(oldStart=1,oldLines=1,newStart=1,newLines=1,lines=['-a','+b'])])|r)
+    with (carpeta/(pasada+'.jsonl')).open('w') as f:
+        linea('user','si');edicion('uno.rs');linea('assistant',[dict(type='text',text='Primera')])
+        linea('user','si');linea('assistant',[dict(type='text',text='Nada que cambiar')])
+        linea('user','si');edicion('dos.rs');edicion('.env');linea('assistant',[dict(type='text',text='Voy')]);linea('assistant',[dict(type='text',text='Tercera')])
+    rpc('importar',dict(consulta,id=pasada))
+    assert rpc('recuperarCambios',dict(consulta,id=pasada))==2
+    orden=[x['id'] for x in rpc('listar')]
+    chat=next(x for x in rpc('listar') if x['id']==pasada)
+    assert {k:[a['ruta'] for a in v['archivos']] for k,v in chat['cambios'].items()}=={'1':['uno.rs'],'5':['dos.rs','.env']} and chat['cambios']['1']['recuperado'],chat['cambios']
+    lineas=rpc('cambiosTurno',dict(id=pasada,registro=chat['cambios']['5']['registro']))
+    assert lineas[0]['diff']=='@@ -1,1 +1,1 @@\n-a\n+b\n' and lineas[1]['protegido'] and not lineas[1]['diff']
+    assert rpc('recuperarCambios',dict(consulta,id=pasada))==0
+    # Seguir en la terminal vuelve a buscar, sin repetir lo ya recuperado.
+    with (carpeta/(pasada+'.jsonl')).open('a') as f:
+        linea('user','otra');edicion('tres.rs');linea('assistant',[dict(type='text',text='Cuarta')])
+    rpc('importar',dict(consulta,id=pasada))
+    assert rpc('recuperarCambios',dict(consulta,id=pasada))==1
+    assert sorted(next(x for x in rpc('listar') if x['id']==pasada)['cambios'])==['1','5','7']
     muestra=str(uuid.uuid4())
     archivo=carpeta/(muestra+'.jsonl')
     def anotar(tipo,**datos):
@@ -336,7 +358,7 @@ else:
     rpc('gestionarHistorial',dict(consulta,id=retirado['id'],local=True,accion='eliminar'),write=True)
     rpc('gestionarSubtarea',dict(sub,accion='eliminar',mensajes=len(mio(hija)['mensajes'])),write=True)
     assert not any(x['id']==hija['id'] for x in rpc('listar'))
-    assert {p.stem for p in Path(tmp).glob('ws-*/*.adjuntos')}=={padre['id'],todo['id']}
+    assert {p.stem for p in Path(tmp).glob('ws-*/*.adjuntos')}=={padre['id'],todo['id'],pasada}
     assert mio(padre)['mensajes']
     # Un registro dañado no oculta los demás.
     total=len(rpc('listar'))

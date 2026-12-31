@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.7.6
+
+- El cuadro de archivos modificados aparece también en las respuestas pasadas de Claude, a partir de su registro. Ese registro no detalla lo que cambiaron los comandos, y el cuadro lo indica.
+- El cuadro de archivos modificados es más compacto. «Ver cambios», o pulsar un archivo, abre un panel lateral con el antes y el después en dos columnas o en una. Marca lo que cambia dentro de cada línea e indica cuántas quedaron igual.
+- El panel muestra una respuesta o toda la conversación, y su ancho se ajusta arrastrando el borde. Agents recuerda ese ancho y la vista elegida.
+- Las imágenes ampliadas se abren en un diálogo con el estilo de Argos: cabecera, medidas y su botón de cerrar.
+
 ## 0.7.5
 
 - Ir a otro módulo y volver ya no recarga Agents: aparece al instante y como lo dejaste, con borradores, imágenes, cola, punto de lectura y lo que lleva la respuesta en curso.

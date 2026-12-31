@@ -252,8 +252,28 @@ fn en_paralelo<T: Send, R: Send>(lista: Vec<T>, f: impl Fn(T) -> R + Sync) -> Ve
     })
 }
 
+/// Si Argos se cierra a mitad de un turno, su carpeta temporal queda atrás. Un turno dura una hora.
+fn limpiar() {
+    for e in fs::read_dir(std::env::temp_dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        if e.file_name().to_string_lossy().starts_with("argos-agents-")
+            && e.metadata().is_ok_and(|m| {
+                m.is_dir()
+                    && m.modified()
+                        .is_ok_and(|f| f.elapsed().is_ok_and(|t| t > Duration::from_secs(86_400)))
+            })
+        {
+            let _ = fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 impl Fotos {
     pub(super) fn tomar(raiz: &Path) -> Self {
+        limpiar();
         let raiz = raiz.canonicalize().unwrap_or_else(|_| raiz.to_path_buf());
         Self(
             en_paralelo(buscar(&raiz), Repo::abrir)

@@ -1,0 +1,322 @@
+/* Panel con el antes y el después. Sin encapsular: todo cuelga de ag-comparacion. */
+ag-comparacion {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-self: stretch;
+  width: 48%;
+  min-width: 340px;
+  max-width: calc(100% - 340px);
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--line);
+  background: var(--win);
+  color: var(--fg);
+  font: 12.5px/1.5 var(--f-ui);
+
+  svg {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  header,
+  .cx-barra {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+    padding: 0 10px 0 17px;
+  }
+  header {
+    height: 46px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  header b {
+    margin-right: auto;
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .cx-barra {
+    height: 46px;
+    gap: 4px;
+  }
+  .cx-barra .cx-cuenta {
+    margin-left: 8px;
+  }
+  .cx-hueco {
+    flex: 1;
+  }
+  .cx-icono {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .cx-icono:hover,
+  .cx-icono[aria-pressed="true"] {
+    background: var(--sel);
+    color: var(--accent);
+  }
+  :is(button, select):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  select {
+    min-width: 0;
+    height: 30px;
+    margin: 0;
+    padding: 0 26px 0 10px;
+    appearance: none;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    /* Flecha dibujada con el color del texto, para los dos temas. */
+    background:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%) right 14px center / 5px 5px no-repeat,
+      linear-gradient(-45deg, transparent 50%, var(--muted) 50%) right 9px center / 5px 5px no-repeat,
+      var(--panel);
+    color: var(--fg);
+    font: inherit;
+    text-overflow: ellipsis;
+  }
+  .cx-borde {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 3;
+    width: 7px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .cx-borde:is(:hover, :focus-visible) {
+    background: var(--accent);
+    opacity: 0.5;
+    outline: none;
+  }
+  .cx-lista {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  section {
+    border-bottom: 1px solid var(--line);
+  }
+  .cx-archivo {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 9px 14px 9px 17px;
+    border: 0;
+    border-radius: 0;
+    background: var(--panel);
+    color: var(--muted);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .cx-archivo:hover {
+    background: var(--sel);
+  }
+  .cx-archivo > svg {
+    width: 12px;
+  }
+  .cx-archivo[aria-expanded="true"] > svg {
+    transform: rotate(90deg);
+  }
+  p {
+    margin: 0;
+    padding: 9px 17px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .cx-nota,
+  .cx-turno {
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .cx-turno {
+    overflow: hidden;
+    padding-top: 14px;
+    color: var(--fg);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cx-nada {
+    padding: 40px 20px;
+    border: 0;
+    text-align: center;
+  }
+
+  .cx-codigo {
+    display: grid;
+    grid-template-columns: 48px minmax(max-content, calc(100% - 48px));
+    overflow-x: auto;
+    border-top: 1px solid var(--line);
+    font: 12px/1.75 var(--f-mono);
+  }
+  .cx-codigo.ajustar {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+  .cx-codigo.dos {
+    grid-template-columns:
+      48px minmax(max-content, calc(50% - 48px))
+      48px minmax(max-content, calc(50% - 48px));
+  }
+  .cx-codigo.dos.ajustar {
+    grid-template-columns: 48px minmax(0, 1fr) 48px minmax(0, 1fr);
+  }
+  .cx-t {
+    padding: 0 12px;
+    color: var(--fg);
+    white-space: pre;
+    tab-size: 4;
+  }
+  .ajustar .cx-t {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .cx-t > i {
+    display: inline-block;
+    width: 18px;
+    color: var(--muted);
+    font-style: normal;
+    user-select: none;
+  }
+  .cx-n {
+    padding-right: 10px;
+    border-left: 3px solid transparent;
+    color: var(--muted);
+    text-align: right;
+    user-select: none;
+  }
+  .cx-codigo .mas {
+    background: color-mix(in srgb, var(--ok) 13%, transparent);
+  }
+  .cx-codigo .menos {
+    background: color-mix(in srgb, var(--bad) 14%, transparent);
+  }
+  .cx-n.mas {
+    border-color: var(--ok);
+    color: var(--ok);
+  }
+  .cx-n.menos {
+    border-color: var(--bad);
+    color: var(--bad);
+  }
+  mark {
+    border-radius: 3px;
+    color: inherit;
+  }
+  .mas mark {
+    background: color-mix(in srgb, var(--ok) 34%, transparent);
+  }
+  .menos mark {
+    background: color-mix(in srgb, var(--bad) 36%, transparent);
+  }
+  .cx-codigo .vacio {
+    background: repeating-linear-gradient(
+      135deg,
+      transparent 0 5px,
+      color-mix(in srgb, var(--muted) 16%, transparent) 5px 6px
+    );
+  }
+  .cx-salto {
+    grid-column: 1 / -1;
+    padding: 2px 12px 2px 60px;
+    background: color-mix(in srgb, var(--muted) 12%, var(--win));
+    color: var(--muted);
+    font-family: var(--f-ui);
+  }
+}
+@container (max-width: 820px) {
+  ag-comparacion {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    width: 100% !important;
+    max-width: none;
+    border-left: 0;
+  }
+  ag-comparacion .cx-borde {
+    display: none;
+  }
+}
+
+/* Piezas que comparten la tarjeta de la conversación y el panel. */
+:is(ag-cambios, ag-comparacion) {
+  .cx-ruta {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  /* La carpeta se recorta antes que el nombre. */
+  .cx-ruta .md-archivo {
+    display: flex;
+    min-width: 0;
+  }
+  .cx-ruta .md-archivo span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cx-ruta b {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--fg);
+    font-weight: 500;
+    text-overflow: ellipsis;
+  }
+  .cx-cuenta {
+    display: inline-flex;
+    flex: none;
+    gap: 6px;
+    font: 600 12px var(--f-mono);
+  }
+  .cx-cuenta .mas {
+    color: var(--ok);
+  }
+  .cx-cuenta .menos {
+    color: var(--bad);
+  }
+  button > small {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--ok) 14%, transparent);
+    color: var(--ok);
+    font-size: 11px;
+  }
+  button > small.borrado {
+    background: color-mix(in srgb, var(--bad) 14%, transparent);
+    color: var(--bad);
+  }
+}

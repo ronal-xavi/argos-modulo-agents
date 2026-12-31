@@ -47,7 +47,7 @@ const copiar = (que: string) =>
   `<button type="button" data-copiar title="Copiar ${que}" aria-label="Copiar ${que}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg></button>`;
 export function nombreRuta(ruta: string) {
   const i = ruta.lastIndexOf("/") + 1;
-  return `<span class="md-archivo" title="${escapar(ruta)}">${escapar(ruta.slice(0, i))}<b>${escapar(ruta.slice(i))}</b></span>`;
+  return `<span class="md-archivo" title="${escapar(ruta)}"><span>${escapar(ruta.slice(0, i))}</span><b>${escapar(ruta.slice(i))}</b></span>`;
 }
 
 const esDiff = (t: string) =>

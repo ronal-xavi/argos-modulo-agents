@@ -30,6 +30,9 @@ pub(super) struct Cambios {
     /// Posición original de la respuesta: da nombre al archivo con las líneas.
     registro: usize,
     archivos: Vec<Resumen>,
+    /// Salió del registro de Claude, que no detalla lo que cambió un comando.
+    #[serde(default)]
+    pub(super) recuperado: bool,
 }
 #[derive(Deserialize, Serialize)]
 struct Detalle {
@@ -91,7 +94,11 @@ impl Cambio {
 pub(super) fn anotar(agente: Agente, v: &Value, lista: &mut Vec<Cambio>) {
     match agente {
         Agente::Claude if v["type"] == "user" => {
-            let r = &v["tool_use_result"];
+            // En directo y en el registro de la sesión el campo se escribe distinto.
+            let r = match &v["tool_use_result"] {
+                Value::Null => &v["toolUseResult"],
+                r => r,
+            };
             let (Some(ruta), Some(tramos)) =
                 (r["filePath"].as_str(), r["structuredPatch"].as_array())
             else {
@@ -186,7 +193,11 @@ pub(super) fn guardar(
     fs::create_dir_all(&dir).map_err(error)?;
     let datos = serde_json::to_vec(&detalles).map_err(error)?;
     fs::write(dir.join(format!("cambios-{registro}.json")), datos).map_err(error)?;
-    Ok(Some(Cambios { registro, archivos }))
+    Ok(Some(Cambios {
+        registro,
+        archivos,
+        recuperado: false,
+    }))
 }
 
 pub(super) fn obtener(c: &Contexto, t: Solicitud) -> Result<Value, Error> {

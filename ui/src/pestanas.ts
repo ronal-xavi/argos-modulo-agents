@@ -1,3 +1,4 @@
+import type { Foco } from "./comparacion";
 import { computed, signal } from "@angular/core";
 import { Agent, Chat, Control } from "./control";
 import {
@@ -61,6 +62,27 @@ export abstract class Pestanas extends Control {
     () => this.chatDe(this.grupos.vista().actual)?.id ?? "",
   );
   readonly actual = computed(() => this.porId().get(this.seleccion()));
+  /** Respuesta y archivo que se pidieron ver en el panel de cambios. */
+  foco = signal<Foco | null>(null);
+  viendoCambios(s: Chat, registro: number) {
+    const f = this.foco();
+    return this.panel() === "Comparación" && f?.id === s.id && f.registro === registro;
+  }
+  verCambios(s: Chat, registro: number, ruta?: string) {
+    if (!ruta && this.viendoCambios(s, registro)) {
+      this.panel.set("");
+      return;
+    }
+    this.menu.set("");
+    this.foco.set({ id: s.id, registro, ruta });
+    this.panel.set("Comparación");
+  }
+  /** La oficina no cambia la conversación activa: allí manda la que se pulsó. */
+  readonly comparada = computed(() =>
+    this.oficina()
+      ? this.porId().get(this.foco()?.id ?? "") ?? this.actual()
+      : this.actual(),
+  );
   readonly equipo = computed(() => {
     const s = this.actual();
     return s ? this.equipoDe(s.padre || s.id) : [];

@@ -495,6 +495,7 @@ pub fn importar(c: &Contexto, p: Consulta) -> Result<String, Error> {
             if let Some((completa, posiciones)) = completar(&chat.mensajes, &mensajes) {
                 chat.mensajes = completa;
                 adjuntas::mover(&mut chat, &posiciones);
+                chat.cambios_leidos = false;
                 guardar(&path, &chat)?
             }
         }
@@ -518,10 +519,127 @@ pub fn importar(c: &Contexto, p: Consulta) -> Result<String, Error> {
                 imagenes: HashMap::new(),
                 adjuntas: HashMap::new(),
                 cambios: HashMap::new(),
+                cambios_leidos: false,
             },
         )?
     }
     Ok(id)
+}
+/// Un turno del registro de Claude: lo que se pidió, lo último que respondió y lo que editó.
+#[derive(Default)]
+struct Anterior {
+    pedido: String,
+    respuesta: String,
+    cambios: Vec<cambios::Cambio>,
+}
+fn anteriores(registro: fs::File, id: &str, dir: &Path) -> Vec<Anterior> {
+    let mut turnos: Vec<Anterior> = vec![];
+    let mut propia = false;
+    for l in BufReader::new(registro).split(b'\n').map_while(Result::ok) {
+        let Ok(v) = serde_json::from_slice::<Value>(&l) else {
+            continue;
+        };
+        let usuario = v["type"] == "user";
+        if !usuario && v["type"] != "assistant" {
+            continue;
+        }
+        if !propia && !dentro(&v["cwd"], dir) {
+            break;
+        }
+        propia = true;
+        if v["isSidechain"] == true || v["isMeta"] == true || v["sessionId"] != id {
+            continue;
+        }
+        let t = texto(&v["message"]["content"]);
+        let vacio = t.trim().is_empty();
+        match turnos.last_mut() {
+            Some(u) if usuario && !vacio && u.respuesta.is_empty() && u.cambios.is_empty() => {
+                u.pedido.push('\n');
+                u.pedido.push_str(&t)
+            }
+            _ if usuario && !vacio => turnos.push(Anterior {
+                pedido: t,
+                ..Default::default()
+            }),
+            Some(u) if usuario => cambios::anotar(Agente::Claude, &v, &mut u.cambios),
+            Some(u) if !vacio => u.respuesta = t,
+            _ => {}
+        }
+    }
+    turnos
+}
+/// Repone los archivos modificados de las respuestas anteriores a que Agents los guardara.
+/// Devuelve cuántas respuestas los tienen ahora.
+pub fn recuperar_cambios(c: &Contexto, p: Consulta) -> Result<usize, Error> {
+    let ws = ruta(c, &p)?;
+    let id = p.id.ok_or_else(|| error("Falta la conversación"))?;
+    let path = archivo(&carpeta(c)?, &id)?;
+    let chat = leer(&path)?;
+    let Some(hilo) = chat.hilo.filter(|h| {
+        chat.agente == Agente::Claude && !chat.cambios_leidos && archivo(&ws, h).is_ok()
+    }) else {
+        return Ok(0);
+    };
+    let dir = herramientas::directorio(&ws, &chat.opciones.sub)?;
+    // Sin resolver enlaces: el registro usa la ruta con la que se abrió.
+    let abierta = ws.join(&chat.opciones.sub);
+    let nombre = format!("{hilo}.jsonl");
+    let turnos = [&dir, &ws]
+        .into_iter()
+        .find_map(|d| {
+            Some((
+                fs::File::open(proyecto_claude(d).ok()?.join(&nombre)).ok()?,
+                d,
+            ))
+        })
+        .map(|(f, d)| anteriores(f, &hilo, d))
+        .unwrap_or_default();
+    // El registro puede ser enorme: se lee sin bloquear y se guarda si nada cambió entretanto.
+    let trabajos = ACTIVOS.lock().unwrap();
+    let mut chat = leer(&path)?;
+    if trabajos.contains_key(&path) {
+        return Ok(0);
+    }
+    let mut turnos = turnos;
+    let mut repuestas = 0;
+    for i in (1..chat.mensajes.len()).rev().filter(|i| i % 2 == 1) {
+        let pedido = chat.mensajes[i - 1].trim();
+        let respuesta = chat.mensajes[i].trim();
+        // Agents pudo añadir contexto al pedido. Con respuesta, manda que coincida su final.
+        let Some(n) = turnos.iter().rposition(|t| {
+            if respuesta.is_empty() {
+                t.pedido.trim() == pedido
+            } else {
+                t.pedido.contains(pedido)
+                    && !t.respuesta.trim().is_empty()
+                    && respuesta.ends_with(t.respuesta.trim())
+            }
+        }) else {
+            continue;
+        };
+        let turno = turnos.drain(n..).next().unwrap_or_default();
+        let clave = i.to_string();
+        if chat.cambios.contains_key(&clave) {
+            continue;
+        }
+        // Lejos de los números que usan los turnos nuevos, para no pisar sus líneas.
+        if let Some(mut x) = cambios::guardar(&path, 1_000_000 + i, &abierta, turno.cambios)? {
+            x.recuperado = true;
+            chat.cambios.insert(clave, x);
+            repuestas += 1
+        }
+    }
+    chat.cambios_leidos = true;
+    // El historial se ordena por fecha: recuperar no es hablar.
+    let fecha = path.metadata().and_then(|m| m.modified());
+    guardar(&path, &chat)?;
+    if let Ok(fecha) = fecha {
+        let _ = fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|f| f.set_modified(fecha));
+    }
+    Ok(repuestas)
 }
 /// Añade a la copia lo que solo está en el registro de la CLI. Los turnos hechos en Agents se
 /// conservan como están; `None` si no hay nada que añadir o no se sabe dónde colocarlo.

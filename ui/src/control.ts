@@ -24,6 +24,7 @@ export interface Chat {
   adjuntas?: Record<string, string[]>;
   /** Archivos modificados, por posición de la respuesta. */
   cambios?: Record<string, Cambios>;
+  cambios_leidos?: boolean;
   archivada?: boolean;
   ocupado: boolean;
   pausado?: boolean;

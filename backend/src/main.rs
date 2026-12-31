@@ -101,6 +101,9 @@ struct Chat {
     /// Archivos modificados, por posición de la respuesta.
     #[serde(default)]
     cambios: HashMap<String, cambios::Cambios>,
+    /// Ya se buscaron en el registro de Claude los cambios de respuestas anteriores.
+    #[serde(default)]
+    cambios_leidos: bool,
 }
 #[derive(Deserialize)]
 struct Turno {
@@ -851,6 +854,7 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
             imagenes: HashMap::new(),
             adjuntas: HashMap::new(),
             cambios: HashMap::new(),
+            cambios_leidos: false,
         }
     };
     if s.archivada {
@@ -1004,6 +1008,7 @@ fn main() -> io::Result<()> {
         .metodo("imagenGenerada", generadas::obtener)
         .metodo("imagenAdjunta", adjuntas::obtener)
         .metodo("cambiosTurno", cambios::obtener)
+        .metodo("recuperarCambios", proveedores::recuperar_cambios)
         .metodo("monitor",|c,_:Value|{
           c.exigir("workspace.read")?;
           let activos=ACTIVOS.lock().unwrap();

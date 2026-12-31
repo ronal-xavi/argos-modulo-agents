@@ -172,7 +172,9 @@
       <ag-oficina [panel]="this" />
       }
     </div>
-    @if (panel() && actual(); as s) {
+    @if (panel() === "Comparación" && comparada(); as s) {
+    <ag-comparacion [chat]="s" [foco]="foco()" (cerrar)="panel.set('')" />
+    } @else if (panel() && actual(); as s) {
     <div role="complementary" class="ag-info">
       <div class="ag-row ag-title sectiontitle">
         <svg><use [attr.href]="'#aa-' + (tools[panel()] || 'tabla')" /></svg
@@ -1079,7 +1081,7 @@
           } @else {
           <small>Turno sin respuesta</small>
           } @if (s.cambios?.[$index]; as c) {
-          <ag-cambios [idChat]="s.id" [cambios]="c" [abierto]="$last" />
+          <ag-cambios [cambios]="c" [abierta]="viendoCambios(s, c.registro)" (ver)="verCambios(s, c.registro, $event)" />
           } } @for (archivo of s.imagenes?.[$index]; track archivo) {
           <ag-imagen [idChat]="s.id" [nombre]="archivo" />
           } } @if (s.imagenes?.['galeria']; as anteriores) {

@@ -125,7 +125,7 @@
       } @else if (m.texto) {
       <ag-md [texto]="m.texto" />
       } @if (s.cambios?.[m.i]; as c) {
-      <ag-cambios [idChat]="s.id" [cambios]="c" />
+      <ag-cambios [cambios]="c" [abierta]="panel().viendoCambios(s, c.registro)" (ver)="panel().verCambios(s, c.registro, $event)" />
       } @for (archivo of s.imagenes?.[m.i]; track archivo) {
       <ag-imagen [idChat]="s.id" [nombre]="archivo" />
       } } @empty {

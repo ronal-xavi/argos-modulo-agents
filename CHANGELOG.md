@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.7.8
+
+- Las conversaciones se abren por su último mensaje, también al arrancar Argos y cuando tienen imágenes. Antes podían quedarse arriba del todo.
+- Al cambiar de pestaña y volver, cada conversación sigue donde la estabas leyendo. Deshacer cambios o terminar una respuesta ya no mueve la conversación si habías subido a leer.
+
 ## 0.7.7
 
 - **Deshacer** en el cuadro de archivos modificados: los devuelve a como estaban antes de esa respuesta, y **Rehacer** los recupera. Un archivo que cambió después no se toca, y el cuadro dice cuáles y por qué. Tampoco toca archivos protegidos, binarios, enlaces ni nada fuera del workspace.

@@ -945,9 +945,12 @@
       igual(vista.scrollHeight>vista.clientHeight+500,true,"La conversación se desplaza por dentro");
       igual(vista.scrollHeight-vista.scrollTop-vista.clientHeight<3,true,"Seguir el texto nuevo");
       vista.scrollTop=0;
+      vista.dispatchEvent(new Event("scroll"));
       eventos.avance({workspace:"demo",id:"cli",texto:"Línea\n\n".repeat(90)});
       await wait();await wait();
       igual(vista.scrollTop,0,"No mover a quien subió a leer");
+      await poner({});
+      igual(vista.scrollTop,0,"Refrescar no mueve a quien subió a leer");
       /*captura*/
       await poner({ocupado:true,pausado:true});
       igual(q(".ag-trabajando button").textContent,"Reanudar","Reanudar un turno pausado");

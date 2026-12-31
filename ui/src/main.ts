@@ -2,6 +2,7 @@ import { definirMarco } from "./permanencia";
 import { CambiosTurno } from "./cambios";
 import { Comparacion } from "./comparacion";
 import { ImagenGenerada } from "./imagen";
+import { Lectura } from "./lectura";
 import { Markdown, plano } from "./markdown";
 import {
   APP_ID,
@@ -22,7 +23,7 @@ import { leerPreferencias } from "./oficina/preferencias";
 import { Equipo } from "./equipo";
 @Component({
   selector: "ag-panel",
-  imports: [CambiosTurno, Comparacion, ImagenGenerada, Markdown, NgTemplateOutlet, Oficina],
+  imports: [CambiosTurno, Comparacion, ImagenGenerada, Lectura, Markdown, NgTemplateOutlet, Oficina],
   templateUrl: "./panel.html",
   styleUrl: "./panel.css",
 })
@@ -376,6 +377,8 @@ class Agents extends Equipo {
         }
       }
       if (cambio) this.recordar();
+      // Deshacer cambios o terminar una respuesta no mueve a quien subió a leer.
+      const seguir = this.cargando() || this.alFinal(fin ?? this.seleccion());
       this.chats.set([...nuevos, ...lista]);
       if (this.cargando()) {
         // Recuperar abre la última conversación, que cerraría la oficina.
@@ -392,7 +395,7 @@ class Agents extends Equipo {
         this.finales.delete(s.id);
         this.finalizar(s);
       }
-      this.bajar(fin);
+      if (seguir) this.bajar(fin);
     } catch (e) {
       if (rev === this.revision) this.fallo(e);
     } finally {
@@ -421,11 +424,11 @@ class Agents extends Equipo {
     this.mostrarChat(s);
     this.error.set("");
     this.guardar();
-    this.bajar();
   }
   /** Abre desde el historial y añade lo que se haya hablado después en la terminal. */
   async abrirGuardada(s: Chat) {
     this.abrir(s);
+    this.bajar();
     if (s.agente !== "Claude" || s.hilo !== s.id || s.ocupado) return;
     const e = this.epoca;
     try {
@@ -475,7 +478,7 @@ class Agents extends Equipo {
       const el = this.host.nativeElement.querySelector(
         `[data-chat="${id}"] .stream`,
       );
-      if (el) el.scrollTop = el.scrollHeight;
+      el?.dispatchEvent(new Event("ag-final"));
     }, 45);
   }
   tecla(e: KeyboardEvent, s: Chat) {

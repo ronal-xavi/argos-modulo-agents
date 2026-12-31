@@ -261,6 +261,101 @@ fn mensajes(pares: Vec<(bool, String)>) -> Vec<String> {
     }
     salida
 }
+fn titulo_visible(t: &str) -> bool {
+    !t.is_empty()
+        && !t.starts_with('/')
+        && !t.starts_with("This session is being continued from a previous conversation")
+        && !t.starts_with("[Request interrupted by user")
+        && ![
+            "<command-",
+            "<local-command-",
+            "<system-reminder",
+            "<task-notification",
+            "<ide_",
+            "<bash-",
+            "<teammate-message",
+            "<user-prompt-submit-hook",
+        ]
+        .iter()
+        .any(|p| t.starts_with(p))
+}
+
+// Claude añade los cambios de nombre al JSONL, incluso después de compactar.
+// Una vez localizada la primera petición solo interesa decodificar los títulos.
+fn titulo_claude(f: fs::File, dir: &Path, id: &str) -> Option<String> {
+    let mut manual = None;
+    let mut automatico = None;
+    let mut primera = None;
+    let mut propia = false;
+    let mut usuario = false;
+    let mut registro = BufReader::new(f);
+    let mut linea = Vec::new();
+    loop {
+        linea.clear();
+        if registro
+            .by_ref()
+            .take(32_000_000)
+            .read_until(b'\n', &mut linea)
+            .ok()?
+            == 0
+        {
+            break;
+        }
+        if linea.len() == 32_000_000 && !linea.ends_with(b"\n") {
+            // Nunca interpretar un fragmento de un registro como otro mensaje.
+            registro.skip_until(b'\n').ok()?;
+            if !propia {
+                return None;
+            }
+            continue;
+        }
+        let Ok(l) = std::str::from_utf8(&linea) else {
+            continue;
+        };
+        if primera.is_some() && !l.contains("\"customTitle\"") && !l.contains("\"aiTitle\"") {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(l) else {
+            continue;
+        };
+        if v["sessionId"] != id || v["isSidechain"] == true {
+            continue;
+        }
+        let tipo = v["type"].as_str();
+        if !propia && matches!(tipo, Some("user" | "assistant")) {
+            if !dentro(&v["cwd"], dir) {
+                return None;
+            }
+            propia = true;
+        }
+        let campo = |k: &str| {
+            v[k].as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        match tipo {
+            Some("custom-title") => manual = campo("customTitle"),
+            Some("ai-title") => automatico = campo("aiTitle"),
+            Some("user") if v["isMeta"] != true && primera.is_none() => {
+                let contenido = texto(&v["message"]["content"]);
+                let t = contenido.trim();
+                usuario |= !t.is_empty();
+                if v["isCompactSummary"] != true && titulo_visible(t) {
+                    primera = Some(t.chars().take(120).collect::<String>());
+                }
+            }
+            _ => {}
+        }
+    }
+    (propia && usuario).then(|| {
+        manual
+            .or(automatico)
+            .or(primera)
+            .unwrap_or_else(|| "Claude Code".into())
+    })
+}
+
 pub fn externas(c: &Contexto, p: Consulta) -> Result<Value, Error> {
     let dir = ruta(c, &p)?;
     if let Some(id) = &p.id {
@@ -322,6 +417,18 @@ pub fn externas(c: &Contexto, p: Consulta) -> Result<Value, Error> {
                     let Ok(f) = fs::File::open(&path) else {
                         continue;
                     };
+                    if p.id.is_none() {
+                        if let Some(titulo) = titulo_claude(f, &dir, id) {
+                            let fecha = entry
+                                .metadata()
+                                .ok()
+                                .and_then(|m| m.modified().ok())
+                                .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+                                .map(|d| d.as_secs());
+                            lista.push(json!({"id": id, "titulo": titulo, "fecha": fecha}));
+                        }
+                        continue;
+                    }
                     for l in BufReader::new(f.take(32_000_000))
                         .lines()
                         .map_while(Result::ok)
@@ -344,10 +451,6 @@ pub fn externas(c: &Contexto, p: Consulta) -> Result<Value, Error> {
                             let t = texto(&v["message"]["content"]);
                             if t.is_empty() {
                                 continue;
-                            }
-                            if p.id.is_none() && v["type"] == "user" {
-                                lista.push(json!({"id":id,"titulo":t.chars().take(120).collect::<String>(),"fecha":entry.metadata().ok().and_then(|m|m.modified().ok()).and_then(|m|m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d|d.as_secs())}));
-                                break;
                             }
                             pares.push((v["type"] == "user", t))
                         }

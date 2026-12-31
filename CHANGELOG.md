@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.7.1
+
+- El historial y las pestañas de Claude usan el nombre que le pusiste a la conversación o el título que generó Claude. Si faltan, se busca la primera petición visible. Los nombres puestos en Argos tienen prioridad.
+- Los errores de Agents salen como los demás avisos de Argos, abajo a la derecha. Antes ocupaban una franja que empujaba la pantalla.
+- Si falta el permiso de escritura, el aviso dice en qué workspace y dónde activarlo.
+- Los botones de color ya no pierden el borde inferior al pasar el mouse.
+
 ## 0.7.0
 
 - Las respuestas tienen un formato más visible: pasos numerados en recuadros, viñetas de color, títulos de sección y rótulos en negrita. Los datos «Nombre: valor» seguidos pasan a un cuadro.

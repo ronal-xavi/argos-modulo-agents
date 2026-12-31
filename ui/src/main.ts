@@ -682,6 +682,7 @@ class Agents extends Equipo {
           )) {
             delete this.notas[chat.id];
             delete this.nombres[chat.id];
+            delete this.titulosClaude[chat.id];
             delete this.cola[chat.id];
           }
           this.chats.update((lista) =>

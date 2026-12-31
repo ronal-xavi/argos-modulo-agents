@@ -42,7 +42,7 @@ ag-oficina {
     font-weight: 600;
   }
   button.principal:hover {
-    filter: brightness(1.08);
+    background: color-mix(in srgb, var(--accent) 88%, var(--fg));
   }
   :is(button, select, textarea, [tabindex]):focus-visible {
     outline: 2px solid var(--accent);

@@ -61,7 +61,7 @@ export abstract class Equipo extends Pestanas {
     try {
       if (accion === "archivar" && !h.mensajes.length) return;
       if (this.ocupadoEquipo(h)) {
-        this.error.set(
+        this.fallar(
           "Termina el turno o resuelve la cola y los permisos de esta subtarea.",
         );
         return;
@@ -230,7 +230,7 @@ export abstract class Equipo extends Pestanas {
       return true;
     }
     if (!elegidos.length || (!todos && elegidos.length !== 1)) {
-      this.error.set(
+      this.fallar(
         !elegidos.length
           ? "No hay un destinatario activo con ese nombre."
           : "Hay varios agentes de ese proveedor. Elige uno con @.",
@@ -264,7 +264,7 @@ export abstract class Equipo extends Pestanas {
         )
       ) {
         if (e === this.epoca)
-          this.error.set("Cambió el equipo. Revisa los destinatarios.");
+          this.fallar("Cambió el equipo. Revisa los destinatarios.");
         return false;
       }
       this.menu.set("");
@@ -289,7 +289,7 @@ export abstract class Equipo extends Pestanas {
     const e = this.epoca;
     if (!texto || p.padre || !p.mensajes.length) return;
     if (this.imagenes()[p.id]) {
-      this.error.set(
+      this.fallar(
         "Envía la imagen desde el chat del destinatario o desde Oficina.",
       );
       return;
@@ -306,7 +306,7 @@ export abstract class Equipo extends Pestanas {
       candidatos.length > 1 &&
       candidatos[0].alias.length === candidatos[1].alias.length
     ) {
-      this.error.set("Selecciona un destinatario único con @.");
+      this.fallar("Selecciona un destinatario único con @.");
       return;
     }
     const d = candidatos[0];

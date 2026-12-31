@@ -32,6 +32,8 @@
         oyentes = {},
         eventos = {},
         chats = [],
+        errores = [],
+        sinEscritura = false,
         el = document.createElement("argos-agents");
       el.argos = {
         workspace: {
@@ -46,12 +48,14 @@
           },
         },
         comandos: { manejar: () => () => {} },
-        avisos: { confirmar: async () => true, info: () => {}, error: () => {} },
+        avisos: { confirmar: async () => true, info: () => {}, error: (t) => errores.push(t) },
         escuchar: (k, fn) => {
           eventos[k] = fn;
           return () => {};
         },
         invocar: async (m, t) => {
+          if (m === "gestionarHistorial" && sinEscritura)
+            throw { mensaje: "El módulo no tiene el permiso workspace.write en este workspace" };
           if (m === "imagenGenerada")
             return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
           if (m === "listar") return chats;
@@ -321,6 +325,17 @@
       await wait();
       await click(".plus");
       await click(".dropdown button");
+      // Un permiso que falta sale como aviso de Argos y no mueve la pantalla.
+      sinEscritura = true;
+      errores.length = 0;
+      await click(".hist-accion");
+      if (
+        errores.join() !==
+        "Falta el permiso de escritura en Workspace. Actívalo en Configuración › Agents."
+      )
+        throw Error("Aviso del permiso: " + errores);
+      if (q(".ag-root > [role=alert]")) throw Error("Franja de error");
+      sinEscritura = false;
       await click(".hist-accion");
       await click(".hist-filtro button:last-child");
       if (!q(".hist-fila b")?.textContent.includes("Informe"))
@@ -750,6 +765,35 @@
       await enviarMencion("@codex-swagger prueba manual");
       await terminar(chats[2]);
       igual(principal.mensajes.length,totalFinal,"Retorno apagado");
+      const invocarOriginal=el.argos.invocar;
+      let tituloCli="Contexto general del proyecto";
+      el.argos.invocar=async (m,t)=>{
+        if(m==="externas" && t.agente==="Claude") return [{id:"cli",titulo:tituloCli}];
+        if(m==="importar"){
+          chats.push({...chat("cli"),agente:"Claude",hilo:"cli",mensajes:["<command-name>/model</command-name>","Hola"]});
+          return "cli";
+        }
+        return invocarOriginal(m,t);
+      };
+      chats=[];
+      await montar();
+      const verClaude=async()=>{
+        await click(".plus");
+        await click(".dropdown button:nth-of-type(4)");
+      };
+      await verClaude();
+      igual(q(".hist-fila b").textContent,tituloCli,"Título externo de Claude");
+      await click(".hist-fila .item");
+      igual(pest("cli").title,tituloCli,"Título al importar");
+      await montar();
+      igual(pest("cli").title,tituloCli,"Título persistente");
+      tituloCli="Nombre actualizado";
+      await verClaude();
+      igual(q(".hist-fila b").textContent,tituloCli,"Actualizar nombre externo");
+      await click(".hist-fila .item");
+      await editar("Mi alias","Enter");
+      await verClaude();
+      igual(q(".hist-fila b").textContent,"Mi alias","Respetar nombre de Argos");
       document.body.insertAdjacentHTML(
         "beforeend",
         "<strong>QA " + "OK</strong>",

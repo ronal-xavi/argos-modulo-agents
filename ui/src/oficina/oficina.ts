@@ -397,7 +397,7 @@ export class Oficina {
     if (!archivos?.length) return;
     const p = this.panel();
     if ([...archivos].some((f) => !/^image\/(png|jpeg)$/.test(f.type)))
-      p.error.set("Aquí solo puedes adjuntar imágenes PNG o JPEG.");
+      p.fallar("Aquí solo puedes adjuntar imágenes PNG o JPEG.");
     else void p.adjuntar(s, archivos);
   }
   pegar(s: Chat, ev: ClipboardEvent) {
@@ -411,7 +411,7 @@ export class Oficina {
     if (!texto || p.pendientes.has(s.id)) return;
     if (s.ocupado) {
       if (p.imagenes()[s.id]) {
-        p.error.set("Envía la imagen cuando termine el turno activo");
+        p.fallar("Envía la imagen cuando termine el turno activo");
         return;
       }
       (p.cola[s.id] ??= []).push(texto);

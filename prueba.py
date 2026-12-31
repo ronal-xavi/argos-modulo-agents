@@ -155,6 +155,26 @@ else:
     assert rpc('externas',consulta)[0]['id']==externo
     assert rpc('importar',dict(consulta,id=externo))==externo
     assert next(x for x in rpc('listar') if x['id']==externo)['mensajes']==['hola','respuesta','en subcarpeta','hecho']
+    muestra=str(uuid.uuid4())
+    archivo=carpeta/(muestra+'.jsonl')
+    def anotar(tipo,**datos):
+        with archivo.open("a") as f:
+            print(json.dumps(dict(sessionId=muestra,cwd=tmp,type=tipo)|datos),file=f)
+    def titulo():
+        return next(x['titulo'] for x in rpc('externas',consulta) if x['id']==muestra)
+    for t in ['<command-name>/model</command-name>', 'This session is being continued from a previous conversation that ran out of context.', '/help']:
+        anotar('user',message=dict(content=t))
+    assert titulo()=='Claude Code'
+    anotar('user',message=dict(content=[dict(type='text',text='Revisa el contrato')]))
+    assert titulo()=='Revisa el contrato'
+    anotar('ai-title',aiTitle='Contexto general del proyecto')
+    assert titulo()=='Contexto general del proyecto'
+    anotar('custom-title',customTitle='Anterior')
+    anotar('custom-title',customTitle='Branched session (Branch)')
+    anotar('ai-title',aiTitle='Otro')
+    anotar('custom-title',customTitle='Ajeno',sessionId=externo)
+    anotar('custom-title',customTitle='Subagente',isSidechain=True)
+    assert titulo()=='Branched session (Branch)'
     # Una sesión que empezó en otra carpeta no se lista, no se importa ni se elimina.
     ajeno=str(uuid.uuid4());otro=carpeta/(ajeno+'.jsonl')
     otro.write_text('\n'.join(json.dumps(dict(type='user',sessionId=ajeno,cwd=cwd,message=dict(content='x'))) for cwd in ['/otro',tmp]))

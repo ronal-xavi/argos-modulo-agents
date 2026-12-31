@@ -77,9 +77,8 @@ summary {
 }
 .new:hover,
 .send:hover {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 88%, var(--fg));
   color: var(--on-accent, white);
-  filter: brightness(1.1);
 }
 input,
 .hint {

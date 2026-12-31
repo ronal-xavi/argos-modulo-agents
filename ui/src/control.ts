@@ -156,7 +156,7 @@ export abstract class Control {
     if (!ed) return;
     const nombre = /^name: ([a-z0-9-]+)$/m.exec(ed.contenido)?.[1];
     if (!nombre || (ed.nombre && ed.nombre !== nombre)) {
-      this.error.set("Revisa el nombre de la skill");
+      this.fallar("Revisa el nombre de la skill");
       return;
     }
     if (
@@ -221,6 +221,7 @@ export abstract class Control {
   error = signal("");
   avisos = signal<string[]>([]);
   nombres: Record<string, string> = {};
+  titulosClaude: Record<string, string> = {};
   prompts: Plantilla[] = [];
   alertas = true;
   epoca = 0;
@@ -385,7 +386,14 @@ export abstract class Control {
   ): Promise<void>;
   abstract crear(a: Agent, padre?: string | null, enfocar?: boolean): Chat;
   fallo(e: unknown) {
-    this.error.set((e as ErrorArgos).mensaje || String(e));
+    this.fallar((e as ErrorArgos).mensaje || String(e));
+  }
+  /** Los errores salen como los demás avisos de Argos, sin mover la pantalla. */
+  fallar(texto: string) {
+    if (/permiso workspace\.write/.test(texto))
+      texto = `Falta el permiso de escritura en ${this.ws()?.nombre ?? "este workspace"}. Actívalo en Configuración › Agents.`;
+    this.error.set(texto);
+    this.api.avisos.error(texto);
   }
   renombrando = signal("");
   editarNombre(s: Chat) {
@@ -425,6 +433,7 @@ export abstract class Control {
   titulo(s: Chat) {
     return (
       this.nombres[s.id] ||
+      (s.agente === "Claude" && this.titulosClaude[s.id]) ||
       (s.padre
         ? s.mensajes[0]?.replace(/^Tarea delegada por el orquestador\.\s*/i, "")
         : s.mensajes[0]
@@ -471,12 +480,13 @@ export abstract class Control {
           roles: this.roles,
           prompts: this.prompts,
           nombres: this.nombres,
+          titulosClaude: this.titulosClaude,
           retorno: this.retorno,
           alertas: this.alertas,
         }),
       );
     } catch {
-      this.error.set("No se pudieron guardar las preferencias");
+      this.fallar("No se pudieron guardar las preferencias");
     }
   }
   reset() {
@@ -509,6 +519,7 @@ export abstract class Control {
     this.roles = cfg?.roles || [];
     this.prompts = cfg?.prompts || [];
     this.nombres = cfg?.nombres || {};
+    this.titulosClaude = cfg?.titulosClaude || {};
     this.retorno = cfg?.retorno ?? true;
     this.alertas = cfg?.alertas ?? true;
     if (this.ws()) {
@@ -567,6 +578,22 @@ export abstract class Control {
         workspace: this.ws()?.id,
       });
       if (id !== this.exterasId) return;
+      if (a === "Claude") {
+        const titulos = new Map(r.map((v) => [v.id, v.titulo]));
+        let cambio = false;
+        for (const chat of this.chats()) {
+          if (chat.agente !== "Claude" || chat.id !== chat.hilo) continue;
+          const titulo = titulos.get(chat.id);
+          if (titulo && titulo !== this.titulosClaude[chat.id]) {
+            this.titulosClaude[chat.id] = titulo;
+            cambio = true;
+          }
+        }
+        if (cambio) {
+          this.recordar();
+          this.chats.update((lista) => [...lista]);
+        }
+      }
       this.externas.set(
         r.filter(
           (v) => !this.chats().some((s) => s.agente === a && s.hilo === v.id),
@@ -586,6 +613,8 @@ export abstract class Control {
   }
   async importar(a: Agent, id: string) {
     const e = this.epoca;
+    const titulo =
+      a === "Claude" && this.externas().find((v) => v.id === id)?.titulo;
     try {
       await this.api.invocar("importar", {
         workspace: this.ws()?.id,
@@ -593,7 +622,12 @@ export abstract class Control {
         id,
       });
       if (e !== this.epoca) return;
+      if (titulo) {
+        this.titulosClaude[id] = titulo;
+        this.recordar();
+      }
       await this.refrescar();
+      if (e !== this.epoca) return;
       const s = this.chats().find((v) => v.id === id);
       if (s) this.abrir(s);
       this.exteriores();
@@ -723,7 +757,7 @@ export abstract class Control {
     for (const file of Array.from(f || [])) {
       if (["image/png", "image/jpeg"].includes(file.type)) {
         if (file.size > 2000000 || this.imagenes()[s.id]) {
-          this.error.set("Adjunta una sola imagen de hasta 2 MB");
+          this.fallar("Adjunta una sola imagen de hasta 2 MB");
           continue;
         }
         const reader = new FileReader();
@@ -741,13 +775,13 @@ export abstract class Control {
         file.size > 48000 ||
         /^(\.env|credentials|id_rsa)|\.(pem|key|p12|pfx)$/i.test(file.name)
       ) {
-        this.error.set("Usa un archivo de texto sin secretos de hasta 48 KB.");
+        this.fallar("Usa un archivo de texto sin secretos de hasta 48 KB.");
         continue;
       }
       const texto = await file.text();
       if (e !== this.epoca) return;
       if (/[\x00\uFFFD]/.test(texto)) {
-        this.error.set("El adjunto debe ser texto UTF-8");
+        this.fallar("El adjunto debe ser texto UTF-8");
         continue;
       }
       this.insertar(s, "Archivo " + file.name + "\n" + texto);
@@ -755,7 +789,7 @@ export abstract class Control {
   }
   encolar(s: Chat) {
     if (this.imagenes()[s.id]) {
-      this.error.set("Envía la imagen cuando termine el turno activo");
+      this.fallar("Envía la imagen cuando termine el turno activo");
       return;
     }
     const t = this.notas[s.id]?.trim();

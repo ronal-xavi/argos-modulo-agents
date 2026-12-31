@@ -153,11 +153,7 @@
   (keydown)="atajos($event)"
   (keydown.escape)="menu.set('')"
 >
-  @if (error()) {
-  <div role="alert">
-    {{ error() }} <button (click)="error.set('')">Cerrar</button>
-  </div>
-  } @if (!ws()) {
+  @if (!ws()) {
   <p class="center">Selecciona un workspace para abrir Agents.</p>
   } @else if (cargando()) {
   <p class="center">Abriendo conversaciones…</p>
@@ -1446,7 +1442,7 @@
           (click)="archivadas() ? gestionar(p.id, titulo(p), p) : abrir(p)"
         >
           <svg><use href="#aa-term" /></svg
-          ><span><b>{{ titulo(p) }}</b><small>{{ p.mensajes[0] }}</small></span
+          ><span><b>{{ titulo(p) }}</b><small>{{ titulosClaude[p.id] ? 'Claude Code · CLI' : p.mensajes[0] }}</small></span
           ><small>{{ p.modelo || p.agente }}</small
           ><small>{{ archivadas() ? "Restaurar" : estadoChat(p) }}</small
           ><svg><use href="#aa-chevR" /></svg>

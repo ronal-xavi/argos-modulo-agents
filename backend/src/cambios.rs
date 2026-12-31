@@ -10,6 +10,7 @@ const MAX_DIFF: usize = 200_000;
 pub(super) struct Cambio {
     ruta: String,
     nuevo: bool,
+    borrado: bool,
     /// Codex solo informa los nombres.
     lineas: Option<(usize, usize)>,
     diff: String,
@@ -19,6 +20,8 @@ pub(super) struct Cambio {
 struct Resumen {
     ruta: String,
     nuevo: bool,
+    #[serde(default)]
+    borrado: bool,
     mas: Option<usize>,
     menos: Option<usize>,
 }
@@ -54,7 +57,18 @@ fn entrada<'a>(lista: &'a mut Vec<Cambio>, ruta: &str) -> &'a mut Cambio {
     &mut lista[i]
 }
 impl Cambio {
-    fn tramo(&mut self, cabecera: String, lineas: &[String]) {
+    pub(super) fn de(ruta: String, nuevo: bool, borrado: bool) -> Self {
+        Self {
+            ruta,
+            nuevo,
+            borrado,
+            ..Default::default()
+        }
+    }
+    pub(super) fn ruta(&self) -> &str {
+        &self.ruta
+    }
+    pub(super) fn tramo(&mut self, cabecera: String, lineas: &[String]) {
         let (mas, menos) = self.lineas.get_or_insert_default();
         *mas += lineas.iter().filter(|l| l.starts_with('+')).count();
         *menos += lineas.iter().filter(|l| l.starts_with('-')).count();
@@ -158,6 +172,7 @@ pub(super) fn guardar(
         archivos.push(Resumen {
             ruta,
             nuevo: c.nuevo,
+            borrado: c.borrado,
             mas: c.lineas.map(|l| l.0),
             menos: c.lineas.map(|l| l.1),
         });

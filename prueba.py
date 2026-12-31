@@ -60,6 +60,19 @@ else:
         assert args[args.index('--tools')+1]=='' and '--strict-mcp-config' in args
     elif prompt=='todo':
         for op in ['--tools','--allowedTools']: assert args[args.index(op)+1]=='Read,Grep,Glob,Write,Edit,Bash'
+        # Cambios hechos por comandos, sin informar de ellos.
+        if os.path.isdir('obra'):
+            from pathlib import Path
+            import subprocess
+            Path('obra/uno.txt').write_text('a\\nB\\nc\\n');Path('obra/ñandú 1.txt').write_text('hola\\n')
+            os.remove('obra/fuera.txt');Path('obra/.env').write_text('CLAVE=secreta\\n')
+            Path('obra/ignorado.log').write_text('x');Path('obra/foto.bin').write_bytes(bytes([0,1,2]))
+            Path('obra/confirmado.txt').write_text('va en un commit\\n')
+            subprocess.run(['git','-C','obra','add','confirmado.txt'],check=True)
+            subprocess.run(['git','-C','obra','-c','user.name=T','-c','user.email=t@example.invalid','commit','-qm','x'],check=True)
+            base=os.getcwd()
+            for r in ['/obra/ignorado.log','/suelto.txt','/obra/sucio.txt']:
+                print(json.dumps(dict(type='user',session_id=hilo,tool_use_result=dict(type='create',filePath=base+r,content='x',structuredPatch=[]))))
     else:
         assert 'Read,Grep,Glob' in args
     if prompt=='modificar':
@@ -77,7 +90,8 @@ else:
     print(json.dumps(dict(result='ok',session_id=hilo)))
 """)
         path.chmod(0o700)
-    proc=subprocess.Popen(['backend/target/release/argos-agents'],env={'PATH':tmp+os.pathsep+os.environ['PATH'],'HOME':tmp},stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+    temporales=str(Path(tmp,'.temporales'));os.mkdir(temporales)
+    proc=subprocess.Popen(['backend/target/release/argos-agents'],env={'PATH':tmp+os.pathsep+os.environ['PATH'],'HOME':tmp,'TMPDIR':temporales},stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
     eventos=[]
     def leer():
         data=json.loads(proc.stdout.readline())
@@ -143,6 +157,25 @@ else:
     rpc('enviar',dict(todo,autorizado=True),write=True);fin()
     def ultimo(): return next(x for x in rpc('listar') if x['id']==todo['id'])
     assert ultimo()['mensajes'][-1]=='ok',ultimo()
+    # Acceso completo compara los repositorios: cuenta lo que cambien los comandos.
+    obra=Path(tmp,'obra');obra.mkdir()
+    def en_obra(*args): return subprocess.run(['git','-c','user.name=T','-c','user.email=t@example.invalid',*args],cwd=obra,check=True,capture_output=True,text=True).stdout
+    en_obra('init','-q')
+    for nombre,texto in [('uno.txt','a\nb\nc\n'),('fuera.txt','adiós\n'),('sucio.txt','limpio\n'),('.gitignore','*.log\n')]: (obra/nombre).write_text(texto)
+    en_obra('add','.');en_obra('commit','-qm','inicio')
+    # Lo que ya estaba a medias antes del turno no es de este turno.
+    (obra/'sucio.txt').write_text('a medias\n')
+    rpc('enviar',dict(todo,autorizado=True),write=True);fin()
+    chat=ultimo();cambios=chat['cambios'][str(len(chat['mensajes'])-1)]
+    vistos={a['ruta']:(a['nuevo'],a['borrado'],a['mas'],a['menos']) for a in cambios['archivos']}
+    assert vistos=={'obra/uno.txt':(False,False,1,1),'obra/ñandú 1.txt':(True,False,1,0),'obra/fuera.txt':(False,True,0,1),'obra/.env':(True,False,1,0),'obra/foto.bin':(True,False,None,None),'obra/confirmado.txt':(True,False,1,0),'obra/ignorado.log':(True,False,1,0),'suelto.txt':(True,False,1,0)},vistos
+    detalle=dict(zip(vistos,rpc('cambiosTurno',dict(id=todo['id'],registro=cambios['registro']))))
+    assert detalle['obra/uno.txt']['diff']=='@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n',detalle
+    assert detalle['obra/.env']['protegido'] and 'secreta' not in json.dumps(detalle)
+    # El repositorio queda como lo dejó el agente, sin nada preparado ni objetos sueltos.
+    assert en_obra('diff','--cached','--name-only')=='' and '?? .env' in en_obra('status','--short')
+    assert en_obra('fsck','--unreachable')=='' and not list(Path(temporales).glob('argos-agents-*'))
+    import shutil;shutil.rmtree(obra)
     # /compact termina bien sin texto; una petición normal sin respuesta sigue siendo un fallo.
     rpc('enviar',dict(todo,texto='/compact',opciones={}));fin()
     assert not ultimo()['fallo'] and ultimo()['mensajes'][-1].startswith('Conversación compactada')
@@ -162,17 +195,17 @@ else:
     # Archivos modificados por cada respuesta, con sus líneas aparte.
     rpc('enviar',dict(todo,texto='modificar',opciones={}));fin()
     chat=ultimo();cambios=chat['cambios'][str(len(chat['mensajes'])-1)]
-    assert cambios['archivos']==[dict(ruta='src/a.txt',nuevo=False,mas=3,menos=2),dict(ruta='b.txt',nuevo=True,mas=2,menos=0),dict(ruta='.env',nuevo=True,mas=1,menos=0)],cambios
+    assert cambios['archivos']==[dict(ruta='src/a.txt',nuevo=False,borrado=False,mas=3,menos=2),dict(ruta='b.txt',nuevo=True,borrado=False,mas=2,menos=0),dict(ruta='.env',nuevo=True,borrado=False,mas=1,menos=0)],cambios
     pedido=dict(id=todo['id'],registro=cambios['registro'])
     lineas=rpc('cambiosTurno',pedido)
     assert lineas[0]['diff']=='@@ -1,2 +1,3 @@\n uno\n-dos\n+DOS\n+tres\n@@ -9,1 +10,1 @@\n-x\n+y\n' and lineas[1]['diff']=='@@ -0,0 +1,2 @@\n+x\n+y\n',lineas
     assert lineas[2]=={'diff':'','parcial':False,'protegido':True} and 'secreta' not in json.dumps(lineas)
     rpc('cambiosTurno',dict(pedido,registro=0),ok=False);rpc('cambiosTurno',pedido,ws='otro',ok=False)
     rpc('enviar',dict(todo,texto='hola',opciones={}));fin()
-    assert len(ultimo()['cambios'])==1
+    assert len(ultimo()['cambios'])==2
     rpc('enviar',dict(padre,texto='archivos'));fin()
     chat=next(x for x in rpc('listar') if x['id']==padre['id'])
-    assert chat['cambios'][str(len(chat['mensajes'])-1)]['archivos']==[dict(ruta='uno.rs',nuevo=True,mas=None,menos=None),dict(ruta='dos.rs',nuevo=False,mas=None,menos=None)]
+    assert chat['cambios'][str(len(chat['mensajes'])-1)]['archivos']==[dict(ruta='uno.rs',nuevo=True,borrado=False,mas=None,menos=None),dict(ruta='dos.rs',nuevo=False,borrado=False,mas=None,menos=None)]
     skill=dict(nombre="mi-skill",workspace="w",agente="Codex")
     contenido="---\nname: mi-skill\ndescription: Prueba\n---\nHola"
     rpc("skill",dict(skill,contenido=contenido),ok=False)

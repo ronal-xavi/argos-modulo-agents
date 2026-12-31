@@ -1,3 +1,4 @@
+import { definirMarco } from "./permanencia";
 import { CambiosTurno } from "./cambios";
 import { ImagenGenerada } from "./imagen";
 import { Markdown, plano } from "./markdown";
@@ -437,7 +438,8 @@ class Agents extends Equipo {
     const el = this.host.nativeElement.querySelector(
       `[data-chat="${id}"] .stream`,
     );
-    return !!el && el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    // Con el módulo apartado no mide nada: su sitio lo repone permanencia.ts.
+    return !!el?.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 120;
   }
   bajar(id = this.seleccion()) {
     setTimeout(() => {
@@ -747,6 +749,6 @@ class Agents extends Equipo {
     void this.consultar(a);
   }
 }
-void registrarModulo("argos.agents", Agents, [
+void registrarModulo("argos.agents-vista", Agents, [
   { provide: APP_ID, useValue: "argos-agents" },
-]);
+]).then(() => definirMarco("argos-agents", "argos-agents-vista"));

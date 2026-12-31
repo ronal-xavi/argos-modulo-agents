@@ -16,7 +16,8 @@ import { Markdown } from "./markdown";
 export interface ArchivoCambiado {
   ruta: string;
   nuevo: boolean;
-  /** Sin cuenta cuando la CLI solo informa el nombre, como Codex. */
+  borrado?: boolean;
+  /** Sin cuenta en los binarios o cuando la CLI solo informa el nombre. */
   mas: number | null;
   menos: number | null;
 }
@@ -37,7 +38,7 @@ interface Detalle {
   template: `
     <section aria-label="Archivos modificados">
       <header>
-        <svg aria-hidden="true"><use href="#aa-file" /></svg>
+        <svg aria-hidden="true"><use href="#aa-ag-lapiz" /></svg>
         <b>{{ titulo() }}</b>
         @if (cuenta(); as c) {
           <span class="mas">+{{ c.mas }}</span><span class="menos">−{{ c.menos }}</span>
@@ -46,14 +47,16 @@ interface Detalle {
       @for (a of visibles(); track a.ruta) {
         @if (a.mas === null) {
           <div class="fila">
+            <svg aria-hidden="true"><use href="#aa-file" /></svg>
             <span class="ruta" [title]="a.ruta" [innerHTML]="nombre(a.ruta)"></span>
-            @if (a.nuevo) { <small>Nuevo</small> }
+            @if (a.nuevo) { <small>Nuevo</small> } @else if (a.borrado) { <small class="borrado">Eliminado</small> }
           </div>
         } @else {
           <button type="button" class="fila" [attr.aria-expanded]="abiertos().has($index)" (click)="alternar($index)">
             <svg aria-hidden="true"><use href="#aa-chevR" /></svg>
+            <svg aria-hidden="true"><use href="#aa-file" /></svg>
             <span class="ruta" [title]="a.ruta" [innerHTML]="nombre(a.ruta)"></span>
-            @if (a.nuevo) { <small>Nuevo</small> }
+            @if (a.nuevo) { <small>Nuevo</small> } @else if (a.borrado) { <small class="borrado">Eliminado</small> }
             <span class="mas">+{{ a.mas }}</span><span class="menos">−{{ a.menos }}</span>
           </button>
           @if (abiertos().has($index)) {
@@ -107,6 +110,8 @@ export class CambiosTurno {
   );
   titulo = computed(() => {
     const n = this.cambios().archivos.length;
+    // El módulo guarda 500 como máximo.
+    if (n >= 500) return "500 archivos modificados o más";
     return n === 1 ? "1 archivo modificado" : n + " archivos modificados";
   });
   cuenta = computed(() => {

@@ -54,7 +54,7 @@ ag-cambios {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
-  .fila[aria-expanded="true"] > svg {
+  .fila[aria-expanded="true"] > svg:first-child {
     transform: rotate(90deg);
   }
   .ruta {
@@ -77,6 +77,10 @@ ag-cambios {
     background: color-mix(in srgb, var(--ok) 14%, transparent);
     color: var(--ok);
     font-size: 11px;
+  }
+  .fila > small.borrado {
+    background: color-mix(in srgb, var(--bad) 14%, transparent);
+    color: var(--bad);
   }
   :is(header, .fila) > :is(.mas, .menos) {
     flex: none;

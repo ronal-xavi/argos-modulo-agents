@@ -1,5 +1,6 @@
 mod adjuntas;
 mod cambios;
+mod fotos;
 mod generadas;
 mod herramientas;
 mod proveedores;
@@ -895,6 +896,11 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
     let emisor = c.emisor();
     thread::spawn(move || {
         let lectura = Arc::new(Mutex::new(Lectura::default()));
+        // Claude informa de cada edición, salvo las que haga un comando o un servidor MCP.
+        let op = &s.opciones;
+        let escribe = op.modo == COMPLETO || op.modo == "Implementar";
+        let informa = s.agente == Agente::Claude && op.modo != COMPLETO && !op.mcp;
+        let fotos = (escribe && !informa).then(|| fotos::Fotos::tomar(&ruta));
         let resultado = ejecutar(
             capturas,
             &mut s,
@@ -909,6 +915,10 @@ fn enviar(c: &Contexto, t: Turno) -> Result<(), Error> {
             .lock()
             .map(|mut l| std::mem::take(&mut l.cambios))
             .unwrap_or_default();
+        let modificados = match fotos {
+            Some(f) => f.completar(modificados),
+            None => modificados,
+        };
         let posicion = s.mensajes.len();
         if let Ok(Some(c)) = cambios::guardar(&path, posicion, &ruta, modificados) {
             s.cambios.insert(posicion.to_string(), c);

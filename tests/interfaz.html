@@ -394,6 +394,11 @@
       el.remove();
       const montar = async () => {
         document.querySelector("argos-agents")?.remove();
+        // Sin la vista apartada, el módulo empieza de cero.
+        document.querySelector("#argos-agents-vista-reserva")?.remove();
+        await montarOtraVez();
+      };
+      const montarOtraVez = async () => {
         const n = document.createElement("argos-agents");
         n.argos = el.argos;
         document.body.append(n);
@@ -812,7 +817,7 @@
           return;
         }
         if(m==="enviar"){
-          if(!t.autorizado) throw Error("Turno sin autorizar");
+          if(!t.autorizado && t.opciones.modo!=="Consultar") throw Error("Turno sin autorizar");
           chats=chats.map(c=>c.id!==t.id?c:{...c,mensajes:[...c.mensajes,t.texto,"Hecho"]});
           return;
         }
@@ -946,6 +951,58 @@
       igual(q(".ag-trabajando button").textContent,"Reanudar","Reanudar un turno pausado");
       await poner({ocupado:false,pausado:false});
       igual(!!q(".ag-trabajando"),false,"Quitar el aviso al terminar");
+      {
+      // Ir a otro módulo y volver deja todo como estaba, y lo que llega mientras tanto se ve.
+      const irse=()=>document.querySelector("argos-agents").remove();
+      const campo=q('[data-chat="cli"] textarea');
+      campo.value="Borrador a medias";
+      campo.dispatchEvent(new Event("input"));
+      const antes=chats[0].mensajes.length;
+      await poner({ocupado:true});
+      eventos.actividad({workspace:"demo",id:"cli",paso:"Read · a.ts"});
+      eventos.avance({workspace:"demo",id:"cli",texto:"Línea\n\n".repeat(80)});
+      await wait();await wait();
+      const lectura=q('[data-chat="cli"] .stream');
+      // Con tiempo virtual no hay cuadros y el navegador no avisa del desplazamiento.
+      const mover=async y=>{ lectura.scrollTop=y; lectura.dispatchEvent(new Event("scroll")); await wait(); };
+      await mover(300);
+      irse();
+      await wait();await wait();
+      igual(!!q("argos-agents"),false,"Fuera de Agents");
+      eventos.avance({workspace:"demo",id:"cli",texto:"Otra\n\n".repeat(90)});
+      await wait();
+      await montarOtraVez();
+      igual(q('[data-chat="cli"] .stream')===lectura,true,"Misma vista al volver");
+      igual(lectura.scrollTop,300,"Mismo punto de lectura");
+      igual(q('[data-chat="cli"] textarea').value,"Borrador a medias","Conservar el borrador");
+      igual(q(".ag-trabajando small").textContent,"Read · a.ts","Conservar la actividad");
+      igual(lectura.textContent.includes("Otra"),true,"Avance recibido fuera de Agents");
+      await mover(lectura.scrollHeight);
+      irse();
+      eventos.avance({workspace:"demo",id:"cli",texto:"Final\n\n".repeat(150)});
+      await wait();
+      await montarOtraVez();
+      igual(lectura.scrollHeight-lectura.scrollTop-lectura.clientHeight<3,true,"Volver al final con el texto nuevo");
+      // La cola avanza fuera de Agents, y un permiso pendiente espera la respuesta.
+      [...document.querySelectorAll(".ag-compose button")].find(b=>b.textContent.trim()==="Encolar").click();
+      await wait();
+      irse();
+      await poner({ocupado:false});
+      await wait();await wait();
+      igual(chats[0].mensajes.slice(antes),["Borrador a medias","Hecho"],"Enviar la cola fuera de Agents");
+      await montarOtraVez();
+      await click('[aria-label^="Modo: "]');
+      await pulsar(".popup button","Implementar");
+      await enviar("Con permiso pendiente");
+      irse();
+      await wait();await wait();
+      await montarOtraVez();
+      igual([!!q(".ag-wait"),chats[0].mensajes.length],[true,antes+2],"El permiso sigue esperando");
+      await pulsar(".ag-info button","Permitir una vez");
+      igual(chats[0].mensajes.length,antes+4,"Responder el permiso al volver");
+      await click('[aria-label^="Modo: "]');
+      await pulsar(".popup button","Consultar");
+      }
       // Archivos modificados: resumen en la respuesta y líneas al desplegar.
       let lecturas=0;
       const conAdjuntas=el.argos.invocar;
@@ -961,13 +1018,14 @@
       chats=chats.map(c=>c.id!=="cli"?c:{...c,cambios:{[c.mensajes.length-1]:{registro:7,archivos:[
         {ruta:"src/pagos/a.ts",nuevo:false,mas:1,menos:1},
         {ruta:".env",nuevo:true,mas:3,menos:0},
-        {ruta:"solo-nombre.rs",nuevo:false,mas:null,menos:null},
+        {ruta:"solo-nombre.rs",nuevo:false,borrado:true,mas:null,menos:null},
       ]}}});
       eventos.fin({workspace:"demo",id:"cli",guardado:true});
       await wait();await wait();
       igual(q("ag-cambios header").textContent.replace(/\s+/g," ").trim(),"3 archivos modificados+4−1","Resumen de archivos");
       igual([...document.querySelectorAll("ag-cambios .md-linea.mas")].map(e=>e.textContent),["+const a = 2;\n"],"Primer archivo desplegado");
       igual(document.querySelectorAll("ag-cambios button.fila").length,2,"Sin líneas no se despliega");
+      igual([...document.querySelectorAll("ag-cambios .fila small")].map(e=>e.textContent),["Nuevo","Eliminado"],"Marcas de los archivos");
       await click("ag-cambios button.fila");
       igual(!!q("ag-cambios .md-linea"),false,"Plegar un archivo");
       document.querySelectorAll("ag-cambios button.fila")[1].click();

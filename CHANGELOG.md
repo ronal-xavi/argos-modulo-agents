@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.7.5
+
+- Ir a otro módulo y volver ya no recarga Agents: aparece al instante y como lo dejaste, con borradores, imágenes, cola, punto de lectura y lo que lleva la respuesta en curso.
+- Los mensajes en cola se siguen enviando mientras estás en otro módulo. Una solicitud de permiso espera tu respuesta en vez de denegarse sola.
+- El cuadro de archivos modificados incluye los cambios hechos por comandos de la terminal. En Acceso completo casi todos lo son, y por eso no aparecía. Para saberlo, Agents compara los repositorios Git del workspace antes y después de la respuesta, sin tocarlos. También cuenta lo que cambies tú mientras tanto.
+- Con Codex se ven las líneas, no solo los nombres. Los archivos borrados se marcan como «Eliminado».
+
 ## 0.7.4
 
 - El modo que eliges se queda en la conversación hasta que lo cambies, también Implementar y Acceso completo, aunque salgas de Agents o cierres Argos.

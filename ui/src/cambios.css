@@ -1,6 +1,10 @@
 /* Archivos que modificó una respuesta. Sin encapsular: todo cuelga de ag-cambios.
-   Las rutas y las cuentas están en comparacion.css, que las comparte. */
+   Las rutas y las cuentas están en piezas.css. */
 ag-cambios {
+  /* Acompaña al tamaño de letra elegido para las conversaciones. */
+  --cx-base: calc(15px * var(--letra, 1));
+  --cx-num: calc(14px * var(--letra, 1));
+  --cx-marca: calc(12px * var(--letra, 1));
   display: block;
   min-width: 0;
 
@@ -9,7 +13,7 @@ ag-cambios {
     border: 1px solid var(--line);
     border-radius: 10px;
     background: var(--panel);
-    font: 13px/1.45 var(--f-ui);
+    font: var(--cx-base)/1.45 var(--f-ui);
   }
   header {
     display: flex;
@@ -49,16 +53,48 @@ ag-cambios {
   button {
     margin: 0;
     font: inherit;
+    font-size: var(--cx-num);
     cursor: pointer;
   }
   .cx-ver {
     flex: none;
-    height: 30px;
+    min-height: 32px;
     padding: 0 11px;
     border: 1px solid var(--line);
     border-radius: 7px;
     background: var(--win);
     color: var(--fg);
+  }
+  .cx-volver {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    margin-right: -6px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--fg);
+  }
+  .cx-volver svg {
+    width: 15px;
+    height: 15px;
+  }
+  .cx-volver:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .cx-deshecho .cx-ruta {
+    text-decoration: line-through;
+  }
+  .cx-deshecho > * {
+    opacity: 0.6;
+  }
+  ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
   }
   .fila {
     box-sizing: border-box;
@@ -72,24 +108,30 @@ ag-cambios {
     border-radius: 0;
     background: var(--win);
     color: var(--muted);
-    font-size: 12.5px;
+    font-size: var(--cx-base);
     text-align: left;
   }
   header + .fila {
     border-top: 1px solid var(--line);
   }
-  button:hover {
+  button:hover:not(:disabled) {
     background: var(--sel);
   }
   button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
-  p {
+  p,
+  .cx-omitidos {
     margin: 0;
     padding: 8px 12px;
     border-top: 1px solid var(--line);
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--cx-num);
+  }
+}
+@container (max-width: 520px) {
+  ag-cambios header {
+    flex-wrap: wrap;
   }
 }

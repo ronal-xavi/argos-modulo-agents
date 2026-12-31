@@ -1,3 +1,4 @@
+import type { Cambios, Omitido } from "./cambios";
 import type { Foco } from "./comparacion";
 import { computed, signal } from "@angular/core";
 import { Agent, Chat, Control } from "./control";
@@ -66,7 +67,7 @@ export abstract class Pestanas extends Control {
   foco = signal<Foco | null>(null);
   viendoCambios(s: Chat, registro: number) {
     const f = this.foco();
-    return this.panel() === "Comparación" && f?.id === s.id && f.registro === registro;
+    return this.panel() === "Comparación" && f?.id === s.id && f.registro === registro && !f.ruta;
   }
   verCambios(s: Chat, registro: number, ruta?: string) {
     if (!ruta && this.viendoCambios(s, registro)) {
@@ -76,6 +77,41 @@ export abstract class Pestanas extends Control {
     this.menu.set("");
     this.foco.set({ id: s.id, registro, ruta });
     this.panel.set("Comparación");
+  }
+  /** Lo que no se pudo deshacer, por conversación y respuesta. */
+  omitidos = signal<Record<string, Omitido[]>>({});
+  volviendo = signal(false);
+  readonly sinOmitidos: Omitido[] = [];
+  async volverCambios(s: Chat, c: Cambios, rehacer: boolean) {
+    if (this.volviendo()) return;
+    const e = this.epoca,
+      rutas = c.archivos.filter((a) => a.mas !== null && !!a.deshecho === rehacer).map((a) => a.ruta),
+      lista = rutas.slice(0, 8).join("\n") + (rutas.length > 8 ? `\n…y ${rutas.length - 8} más` : "");
+    if (
+      !(await this.api.avisos.confirmar(
+        rehacer
+          ? "¿Rehacer los cambios de esta respuesta? Si un archivo cambió después de deshacerlo, no se toca.\n\n" + lista
+          : "¿Deshacer los cambios de esta respuesta? Los archivos vuelven a como estaban antes. Si alguno cambió después, no se toca. Puedes rehacerlo desde la misma tarjeta.\n\n" + lista,
+      )) ||
+      e !== this.epoca ||
+      this.volviendo()
+    )
+      return;
+    this.volviendo.set(true);
+    try {
+      const r = await this.api.invocar<{ hechos: number; omitidos: Omitido[] }>("deshacerCambios", {
+        id: s.id,
+        registro: c.registro,
+        rehacer,
+      });
+      if (e !== this.epoca) return;
+      this.omitidos.update((o) => ({ ...o, [s.id + ":" + c.registro]: r.omitidos }));
+      await this.refrescar();
+    } catch (ex) {
+      if (e === this.epoca) this.fallo(ex);
+    } finally {
+      this.volviendo.set(false);
+    }
   }
   /** La oficina no cambia la conversación activa: allí manda la que se pulsó. */
   readonly comparada = computed(() =>

@@ -1081,7 +1081,7 @@
           } @else {
           <small>Turno sin respuesta</small>
           } @if (s.cambios?.[$index]; as c) {
-          <ag-cambios [cambios]="c" [abierta]="viendoCambios(s, c.registro)" (ver)="verCambios(s, c.registro, $event)" />
+          <ag-cambios [cambios]="c" [abierta]="viendoCambios(s, c.registro)" (ver)="verCambios(s, c.registro, $event)" [omitidos]="omitidos()[s.id + ':' + c.registro] ?? sinOmitidos" [ocupado]="s.ocupado || volviendo()" (volver)="volverCambios(s, c, $event)" />
           } } @for (archivo of s.imagenes?.[$index]; track archivo) {
           <ag-imagen [idChat]="s.id" [nombre]="archivo" />
           } } @if (s.imagenes?.['galeria']; as anteriores) {

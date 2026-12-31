@@ -58,7 +58,8 @@ export function comparar(diff: string, ruta: string, dos: boolean) {
   const lenguaje = lenguajeDe(ruta);
   const pintar = (t: string) =>
     lenguaje && t.length <= MAX_LINEA ? colorear(t, lenguaje) : escapar(t);
-  const lineas = diff.replace(/\n$/, "").split("\n");
+  // Los finales de línea de Windows no se ven, pero ocuparían sitio al comparar.
+  const lineas = diff.replace(/\n$/, "").split(/\r?\n/);
   let salida = "",
     filas = 0,
     finA = 1,

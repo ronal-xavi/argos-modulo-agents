@@ -175,7 +175,32 @@ else:
     # El repositorio queda como lo dejó el agente, sin nada preparado ni objetos sueltos.
     assert en_obra('diff','--cached','--name-only')=='' and '?? .env' in en_obra('status','--short')
     assert en_obra('fsck','--unreachable')=='' and not list(Path(temporales).glob('argos-agents-*'))
-    import shutil;shutil.rmtree(obra)
+    # Deshacer: vuelve lo que sigue como lo dejó la respuesta; lo demás no se toca y se dice por qué.
+    contenido=lambda: {str(p.relative_to(obra)):p.read_bytes() for p in obra.rglob('*') if p.is_file() and '.git' not in p.parts}
+    con=contenido();vuelta=dict(id=todo['id'],registro=cambios['registro'])
+    rpc('deshacerCambios',vuelta,ok=False);rpc('deshacerCambios',vuelta,ws='otro',write=True,ok=False)
+    (obra/'confirmado.txt').write_text('mío\n')
+    r=rpc('deshacerCambios',vuelta,write=True)
+    motivos={o['ruta']:o['motivo'] for o in r['omitidos']}
+    assert r['hechos']==4 and set(motivos)=={'suelto.txt','obra/.env','obra/foto.bin','obra/confirmado.txt'} and 'después' in motivos['obra/confirmado.txt'],r
+    assert (obra/'uno.txt').read_text()=='a\nb\nc\n' and (obra/'fuera.txt').read_text()=='adiós\n' and not (obra/'ñandú 1.txt').exists()
+    assert (obra/'confirmado.txt').read_text()=='mío\n' and (obra/'.env').exists() and (obra/'sucio.txt').read_text()==con['sucio.txt'].decode()
+    marcados=[a['ruta'] for a in ultimo()['cambios'][str(len(chat['mensajes'])-1)]['archivos'] if a.get('deshecho')]
+    assert len(marcados)==4 and 'obra/uno.txt' in marcados
+    # Rehacer deja el contenido exacto, salvo lo que se tocó entretanto.
+    (obra/'uno.txt').write_text('otra cosa\n')
+    r=rpc('deshacerCambios',dict(vuelta,rehacer=True),write=True)
+    assert r['hechos']==3 and [o['ruta'] for o in r['omitidos']]==['obra/uno.txt'],r
+    (obra/'uno.txt').write_text('a\nb\nc\n')
+    assert rpc('deshacerCambios',dict(vuelta,rehacer=True),write=True)=={'hechos':1,'omitidos':[]}
+    assert contenido()==con|{'confirmado.txt':'mío\n'.encode()}
+    import shutil
+    # Un enlace no saca la escritura del workspace.
+    with tempfile.TemporaryDirectory() as ajeno:
+        shutil.copy(obra/'uno.txt',ajeno);(obra/'uno.txt').unlink();(obra/'uno.txt').symlink_to(Path(ajeno,'uno.txt'))
+        r=rpc('deshacerCambios',vuelta,write=True)
+        assert 'obra/uno.txt' in [o['ruta'] for o in r['omitidos']] and Path(ajeno,'uno.txt').read_bytes()==con['uno.txt'],r
+    shutil.rmtree(obra)
     # /compact termina bien sin texto; una petición normal sin respuesta sigue siendo un fallo.
     rpc('enviar',dict(todo,texto='/compact',opciones={}));fin()
     assert not ultimo()['fallo'] and ultimo()['mensajes'][-1].startswith('Conversación compactada')

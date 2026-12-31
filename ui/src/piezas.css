@@ -1,0 +1,58 @@
+/* Piezas que comparten la tarjeta de la conversación y el panel. Las cargan los dos: Angular
+   solo añade los estilos de un componente cuando aparece. */
+:is(ag-cambios, ag-comparacion) {
+  .cx-ruta {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  /* La carpeta se recorta antes que el nombre. */
+  .cx-ruta .md-archivo {
+    display: flex;
+    min-width: 0;
+  }
+  .cx-ruta .md-archivo span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cx-ruta b {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--fg);
+    font-weight: 500;
+    text-overflow: ellipsis;
+  }
+  .cx-cuenta {
+    display: inline-flex;
+    flex: none;
+    gap: 6px;
+    font: 600 var(--cx-num, 12px) var(--f-mono);
+  }
+  .cx-cuenta .mas {
+    color: var(--ok);
+  }
+  .cx-cuenta .menos {
+    color: var(--bad);
+  }
+  button > small {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--ok) 14%, transparent);
+    color: var(--ok);
+    font-size: var(--cx-marca, 11px);
+  }
+  button > small.borrado {
+    background: color-mix(in srgb, var(--bad) 14%, transparent);
+    color: var(--bad);
+  }
+  button > small.neutro {
+    background: color-mix(in srgb, var(--muted) 16%, transparent);
+    color: var(--muted);
+  }
+}

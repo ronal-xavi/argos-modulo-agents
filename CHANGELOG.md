@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.7.7
+
+- **Deshacer** en el cuadro de archivos modificados: los devuelve a como estaban antes de esa respuesta, y **Rehacer** los recupera. Un archivo que cambió después no se toca, y el cuadro dice cuáles y por qué. Tampoco toca archivos protegidos, binarios, enlaces ni nada fuera del workspace.
+- Las líneas añadidas y quitadas del cuadro tienen color aunque no se haya abierto el panel de cambios, y quedan alineadas a la derecha.
+- El cuadro de archivos modificados se lee mejor: letra más grande, que sigue el ajuste «Tamaño de letra».
+- Pulsar un archivo del cuadro abre solo ese archivo en el panel. «Ver cambios» los muestra todos.
+- El selector del panel de cambios tiene el aspecto del resto de Argos.
+
 ## 0.7.6
 
 - El cuadro de archivos modificados aparece también en las respuestas pasadas de Claude, a partir de su registro. Ese registro no detalla lo que cambiaron los comandos, y el cuadro lo indica.

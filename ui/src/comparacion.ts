@@ -20,6 +20,7 @@ import DOMPurify from "dompurify";
 import type { ArchivoCambiado, Cambios } from "./cambios";
 import { nombreRuta } from "./codigo";
 import type { Chat } from "./control";
+import { Opcion, Selector } from "./selector";
 import { comparar } from "./tramos";
 
 interface Detalle {
@@ -66,7 +67,7 @@ export class Tramos {
 /** Panel lateral con el antes y el después de lo que modificaron las respuestas. */
 @Component({
   selector: "ag-comparacion",
-  imports: [Tramos],
+  imports: [Selector, Tramos],
   host: { role: "complementary", "aria-label": "Cambios", "[style.width.px]": "ancho() || null" },
   template: `
     <div class="cx-borde" role="separator" aria-orientation="vertical" aria-label="Ancho del panel" tabindex="0"
@@ -79,11 +80,7 @@ export class Tramos {
       </button>
     </header>
     <div class="cx-barra">
-      <select aria-label="Qué cambios mostrar" (change)="elegir($any($event.target).value)">
-        <option value="ultimo" [selected]="alcance() !== 'todo' && anterior() === null">Últimos cambios</option>
-        @if (anterior() !== null) { <option [value]="anterior()" selected>Respuesta anterior</option> }
-        <option value="todo" [selected]="alcance() === 'todo'">Toda la conversación</option>
-      </select>
+      <ag-selector etiqueta="Qué cambios mostrar" [opciones]="opciones()" [valor]="valor()" (elegido)="elegir($event)" />
       <span class="cx-cuenta"><span class="mas">+{{ total().mas }}</span><span class="menos">−{{ total().menos }}</span></span>
       <span class="cx-hueco"></span>
       @if (caben()) {
@@ -110,9 +107,10 @@ export class Tramos {
           <p class="cx-turno" [title]="f.pregunta">{{ f.pregunta }}</p>
         }
         <section [attr.data-clave]="f.clave">
-          <button type="button" class="cx-archivo" [attr.aria-expanded]="abiertos().has(f.clave)" (click)="alternar(f.clave)">
+          <button type="button" class="cx-archivo" [class.cx-deshecho]="f.a.deshecho" [attr.aria-expanded]="abiertos().has(f.clave)" (click)="alternar(f.clave)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             <span class="cx-ruta" [innerHTML]="nombre(f.a.ruta)"></span>
+            @if (f.a.deshecho) { <small class="neutro">Deshecho</small> }
             @if (f.a.nuevo) { <small>Nuevo</small> } @else if (f.a.borrado) { <small class="borrado">Eliminado</small> }
             @if (f.a.mas !== null) {
               <span class="cx-cuenta"><span class="mas">+{{ f.a.mas }}</span><span class="menos">−{{ f.a.menos }}</span></span>
@@ -140,7 +138,7 @@ export class Tramos {
       }
     </div>
   `,
-  styleUrl: "./comparacion.css",
+  styleUrls: ["./piezas.css", "./comparacion.css"],
   // El código insertado no lleva los atributos de Angular. Todo cuelga de ag-comparacion.
   encapsulation: ViewEncapsulation.None,
 })
@@ -172,11 +170,29 @@ export class Comparacion {
     computation: ({ foco, id }) =>
       foco?.id === id ? (foco.registro ?? "ultimo") : "ultimo",
   });
+  /** Al pulsar un archivo en la tarjeta se ve solo ese, hasta elegir otra cosa. */
+  private solo = linkedSignal<{ foco: Foco | null; id: string }, string | null>({
+    source: () => ({ foco: this.foco(), id: this.idChat() }),
+    computation: ({ foco, id }) => (foco?.id === id ? (foco.ruta ?? null) : null),
+  });
   /** Si llega otra respuesta, la que se estaba viendo sigue en la lista. */
   anterior = computed(() => {
     const a = this.alcance();
     return typeof a === "number" && a !== this.turnos()[0]?.c.registro ? a : null;
   });
+  opciones = computed<Opcion[]>(() => [
+    ...(this.solo() === null
+      ? []
+      : [{ valor: "archivo", texto: this.solo()!.split("/").at(-1)! }]),
+    { valor: "ultimo", texto: "Últimos cambios" },
+    ...(this.anterior() === null
+      ? []
+      : [{ valor: String(this.anterior()), texto: "Respuesta anterior" }]),
+    { valor: "todo", texto: "Toda la conversación" },
+  ]);
+  valor = computed(() =>
+    this.solo() !== null ? "archivo" : this.alcance() === "todo" ? "todo" : String(this.anterior() ?? "ultimo"),
+  );
   private elegidos = computed(() => {
     const a = this.alcance(),
       t = this.turnos();
@@ -192,7 +208,7 @@ export class Comparacion {
         clave: this.idChat() + ":" + c.registro + ":" + i,
         primero: i === 0,
         pregunta: this.chat().mensajes[turno - 1] || "Respuesta",
-      })),
+      })).filter((f) => this.solo() === null || f.a.ruta === this.solo()),
     ),
   );
   recuperado = computed(() => this.elegidos().some((t) => t.c.recuperado));
@@ -238,7 +254,7 @@ export class Comparacion {
       const id = this.idChat();
       for (const { c } of this.elegidos()) void this.pedir(id, c.registro);
     });
-    // Lleva a la vista el archivo pulsado en la tarjeta, cuando sus líneas ya están.
+    // Despliega y lleva a la vista el archivo pulsado en la tarjeta, cuando sus líneas ya están.
     let atendido: Foco | null = null;
     effect(() => {
       const foco = this.foco();
@@ -275,6 +291,7 @@ export class Comparacion {
     this.leidos.update((v) => ({ ...v, [clave]: r }));
   }
   elegir(v: string) {
+    this.solo.set(null);
     this.alcance.set(v === "todo" || v === "ultimo" ? v : +v);
     this.el.querySelector(".cx-lista")!.scrollTop = 0;
   }

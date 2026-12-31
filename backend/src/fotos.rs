@@ -202,7 +202,8 @@ impl Repo {
 /// Une los nombres, que no van escapados, con su tramo del parche: Git los da en el mismo orden.
 fn leer(base: &Path, nombres: &str, parche: &str) -> Vec<Cambio> {
     let mut secciones: Vec<Vec<&str>> = vec![];
-    for l in parche.lines() {
+    // Con split y no con lines(), que se comería los finales de línea de Windows.
+    for l in parche.strip_suffix('\n').unwrap_or(parche).split('\n') {
         if l.starts_with("diff --git ") {
             secciones.push(vec![])
         } else if let Some(s) = secciones.last_mut() {
@@ -227,9 +228,7 @@ fn leer(base: &Path, nombres: &str, parche: &str) -> Vec<Cambio> {
                 // Sin el texto que Git añade tras la cabecera.
                 let fin = resto.find(" @@").map_or(l.len(), |i| i + 6);
                 tramo = Some((l[..fin].to_owned(), vec![]));
-            } else if let Some((_, lineas)) = &mut tramo
-                && !l.starts_with('\\')
-            {
+            } else if let Some((_, lineas)) = &mut tramo {
                 lineas.push(l.to_owned())
             }
         }

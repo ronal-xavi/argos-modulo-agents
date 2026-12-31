@@ -630,15 +630,7 @@ pub fn recuperar_cambios(c: &Contexto, p: Consulta) -> Result<usize, Error> {
         }
     }
     chat.cambios_leidos = true;
-    // El historial se ordena por fecha: recuperar no es hablar.
-    let fecha = path.metadata().and_then(|m| m.modified());
-    guardar(&path, &chat)?;
-    if let Ok(fecha) = fecha {
-        let _ = fs::File::options()
-            .write(true)
-            .open(&path)
-            .and_then(|f| f.set_modified(fecha));
-    }
+    guardar_sin_fecha(&path, &chat)?;
     Ok(repuestas)
 }
 /// Añade a la copia lo que solo está en el registro de la CLI. Los turnos hechos en Agents se

@@ -1,5 +1,6 @@
 mod adjuntas;
 mod cambios;
+mod deshacer;
 mod fotos;
 mod generadas;
 mod herramientas;
@@ -158,6 +159,18 @@ fn guardar(p: &Path, s: &Chat) -> Result<(), Error> {
     let mut f = NamedTempFile::new_in(p.parent().unwrap()).map_err(error)?;
     serde_json::to_writer(&mut f, s).map_err(error)?;
     f.persist(p).map_err(error)?;
+    Ok(())
+}
+/// El historial se ordena por fecha, y anotar algo en una conversación no es hablar.
+fn guardar_sin_fecha(p: &Path, s: &Chat) -> Result<(), Error> {
+    let fecha = p.metadata().and_then(|m| m.modified());
+    guardar(p, s)?;
+    if let Ok(fecha) = fecha {
+        let _ = fs::File::options()
+            .write(true)
+            .open(p)
+            .and_then(|f| f.set_modified(fecha));
+    }
     Ok(())
 }
 fn listar(c: &Contexto, _: Value) -> Result<Vec<Chat>, Error> {
@@ -1008,6 +1021,7 @@ fn main() -> io::Result<()> {
         .metodo("imagenGenerada", generadas::obtener)
         .metodo("imagenAdjunta", adjuntas::obtener)
         .metodo("cambiosTurno", cambios::obtener)
+        .metodo("deshacerCambios", deshacer::deshacer)
         .metodo("recuperarCambios", proveedores::recuperar_cambios)
         .metodo("monitor",|c,_:Value|{
           c.exigir("workspace.read")?;

@@ -16,6 +16,8 @@
     --fg: #e4ebf3;
     --line: #2b3746;
     --muted: #abc;
+    --ok: #5c9;
+    --bad: #f77;
     --f-ui: system-ui;
     --f-mono: monospace;
     --sel: #233635;
@@ -1023,9 +1025,13 @@
       eventos.fin({workspace:"demo",id:"cli",guardado:true});
       await wait();await wait();
       const limpio=s=>q(s).textContent.replace(/\s+/g," ").trim();
-      igual(limpio("ag-cambios header"),"Se editaron 3 archivos+4−1 Ver cambios","Resumen de archivos");
+      igual(limpio("ag-cambios header"),"Se editaron 3 archivos+4−1 Deshacer Ver cambios","Resumen de archivos");
       igual([document.querySelectorAll("ag-cambios .fila").length,lecturas],[3,0],"La tarjeta no pide las líneas");
       igual([...document.querySelectorAll("ag-cambios .fila small")].map(e=>e.textContent),["Nuevo","Eliminado"],"Marcas de los archivos");
+      // Sin abrir el panel: sus estilos no deben hacer falta.
+      const tono=s=>getComputedStyle(q(s)).color;
+      igual(new Set([tono("ag-cambios .fila .mas"),tono("ag-cambios .fila .menos"),tono("ag-cambios .fila .cx-ruta")]).size,3,"Colores de las líneas");
+      igual(q("ag-cambios .fila").getBoundingClientRect().right-q("ag-cambios .fila .cx-cuenta").getBoundingClientRect().right<20,true,"Líneas a la derecha");
       await click("ag-cambios .cx-ver");await wait();
       igual(document.querySelectorAll("ag-comparacion section").length,3,"Panel de cambios");
       igual(limpio("ag-cambios .cx-ver"),"Ocultar cambios","Botón con el panel abierto");
@@ -1043,12 +1049,34 @@
       igual(document.querySelectorAll('ag-comparacion [aria-expanded="true"]').length,0,"Plegar todo");
       await click("ag-cambios .fila");await wait();
       igual(!!q("ag-comparacion .cx-t"),true,"Pulsar un archivo lo despliega");
+      igual([document.querySelectorAll("ag-comparacion section").length,limpio("ag-selector .disparador"),limpio("ag-comparacion .cx-barra .cx-cuenta"),limpio("ag-cambios .cx-ver")],[1,"a.ts","+1−1","Ver cambios"],"Solo el archivo pulsado");
+      await click("ag-cambios .cx-ver");await wait();
+      igual([document.querySelectorAll("ag-comparacion section").length,limpio("ag-selector .disparador"),limpio("ag-cambios .cx-ver")],[3,"Últimos cambios","Ocultar cambios"],"Ver cambios los muestra todos");
+      await click("ag-cambios .fila");await wait();
       igual(lecturas,1,"Pedir las líneas una sola vez");
-      const alcance=q("ag-comparacion select");
-      alcance.value="todo";alcance.dispatchEvent(new Event("change"));await wait();
+      await click("ag-selector .disparador");await wait();
+      igual([...document.querySelectorAll("ag-selector [role=option]")].map(e=>e.textContent.trim()),["a.ts","Últimos cambios","Toda la conversación"],"Opciones del selector");
+      q("ag-selector").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown"}));
+      q("ag-selector").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown"}));
+      igual(document.activeElement.textContent.trim(),"Toda la conversación","Flechas en el selector");
+      document.activeElement.click();await wait();
+      igual([!!q("ag-selector .pop"),limpio("ag-selector .disparador")],[false,"Toda la conversación"],"Elegir en el selector");
       igual([document.querySelectorAll("ag-comparacion .cx-turno").length,document.querySelectorAll("ag-comparacion section").length],[1,3],"Toda la conversación");
       await click('ag-comparacion [aria-label="Cerrar"]');
       igual(!!q("ag-comparacion"),false,"Cerrar el panel");
+      // Deshacer y rehacer, con un archivo que no se pudo tocar.
+      const conVuelta=el.argos.invocar,vueltas=[];
+      el.argos.invocar=async (m,t)=>{
+        if(m!=="deshacerCambios") return conVuelta(m,t);
+        vueltas.push(t);
+        chats=chats.map(c=>c.id!=="cli"?c:{...c,cambios:Object.fromEntries(Object.entries(c.cambios).map(([k,v])=>[k,{...v,archivos:v.archivos.map((a,i)=>i?a:{...a,deshecho:!t.rehacer})}]))});
+        return {hechos:1,omitidos:t.rehacer?[]:[{ruta:".env",motivo:"Archivo protegido"}]};
+      };
+      await click("ag-cambios .cx-volver");await wait();
+      igual([limpio("ag-cambios header b"),limpio("ag-cambios .cx-volver"),limpio("ag-cambios li")],["Se deshizo 1 de 3 archivos","Rehacer",".env · Archivo protegido"],"Deshacer");
+      await click("ag-cambios .cx-volver");await wait();
+      igual([limpio("ag-cambios header b"),limpio("ag-cambios .cx-volver"),!!q("ag-cambios li")],["Se editaron 3 archivos","Deshacer",false],"Rehacer");
+      igual(vueltas,[{id:"cli",registro:7,rehacer:false},{id:"cli",registro:7,rehacer:true}],"Pedir deshacer y rehacer");
       igual(q("ag-cambios").textContent.includes("Recuperado"),false,"Cuadro completo sin aviso");
       // En una conversación anterior al cuadro, se recupera al verla y lo dice.
       let recuperadas=0;

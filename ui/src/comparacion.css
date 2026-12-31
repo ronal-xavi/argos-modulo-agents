@@ -75,26 +75,9 @@ ag-comparacion {
     background: var(--sel);
     color: var(--accent);
   }
-  :is(button, select):focus-visible {
+  button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
-  }
-  select {
-    min-width: 0;
-    height: 30px;
-    margin: 0;
-    padding: 0 26px 0 10px;
-    appearance: none;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    /* Flecha dibujada con el color del texto, para los dos temas. */
-    background:
-      linear-gradient(45deg, transparent 50%, var(--muted) 50%) right 14px center / 5px 5px no-repeat,
-      linear-gradient(-45deg, transparent 50%, var(--muted) 50%) right 9px center / 5px 5px no-repeat,
-      var(--panel);
-    color: var(--fg);
-    font: inherit;
-    text-overflow: ellipsis;
   }
   .cx-borde {
     position: absolute;
@@ -157,6 +140,9 @@ ag-comparacion {
   .cx-turno {
     border: 0;
     border-bottom: 1px solid var(--line);
+  }
+  .cx-deshecho .cx-ruta {
+    text-decoration: line-through;
   }
   .cx-turno {
     overflow: hidden;
@@ -264,59 +250,5 @@ ag-comparacion {
   }
   ag-comparacion .cx-borde {
     display: none;
-  }
-}
-
-/* Piezas que comparten la tarjeta de la conversación y el panel. */
-:is(ag-cambios, ag-comparacion) {
-  .cx-ruta {
-    display: block;
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-  /* La carpeta se recorta antes que el nombre. */
-  .cx-ruta .md-archivo {
-    display: flex;
-    min-width: 0;
-  }
-  .cx-ruta .md-archivo span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .cx-ruta b {
-    flex: none;
-    max-width: 100%;
-    overflow: hidden;
-    color: var(--fg);
-    font-weight: 500;
-    text-overflow: ellipsis;
-  }
-  .cx-cuenta {
-    display: inline-flex;
-    flex: none;
-    gap: 6px;
-    font: 600 12px var(--f-mono);
-  }
-  .cx-cuenta .mas {
-    color: var(--ok);
-  }
-  .cx-cuenta .menos {
-    color: var(--bad);
-  }
-  button > small {
-    flex: none;
-    padding: 1px 7px;
-    border-radius: 9px;
-    background: color-mix(in srgb, var(--ok) 14%, transparent);
-    color: var(--ok);
-    font-size: 11px;
-  }
-  button > small.borrado {
-    background: color-mix(in srgb, var(--bad) 14%, transparent);
-    color: var(--bad);
   }
 }

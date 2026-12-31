@@ -125,7 +125,7 @@
       } @else if (m.texto) {
       <ag-md [texto]="m.texto" />
       } @if (s.cambios?.[m.i]; as c) {
-      <ag-cambios [cambios]="c" [abierta]="panel().viendoCambios(s, c.registro)" (ver)="panel().verCambios(s, c.registro, $event)" />
+      <ag-cambios [cambios]="c" [abierta]="panel().viendoCambios(s, c.registro)" (ver)="panel().verCambios(s, c.registro, $event)" [omitidos]="panel().omitidos()[s.id + ':' + c.registro] ?? panel().sinOmitidos" [ocupado]="s.ocupado || panel().volviendo()" (volver)="panel().volverCambios(s, c, $event)" />
       } @for (archivo of s.imagenes?.[m.i]; track archivo) {
       <ag-imagen [idChat]="s.id" [nombre]="archivo" />
       } } @empty {

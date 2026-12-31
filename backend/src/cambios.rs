@@ -17,28 +17,31 @@ pub(super) struct Cambio {
     parcial: bool,
 }
 #[derive(Deserialize, Serialize)]
-struct Resumen {
-    ruta: String,
-    nuevo: bool,
+pub(super) struct Resumen {
+    pub(super) ruta: String,
+    pub(super) nuevo: bool,
     #[serde(default)]
-    borrado: bool,
+    pub(super) borrado: bool,
+    /// La persona lo devolvió a como estaba antes de la respuesta.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) deshecho: bool,
     mas: Option<usize>,
     menos: Option<usize>,
 }
 #[derive(Deserialize, Serialize)]
 pub(super) struct Cambios {
     /// Posición original de la respuesta: da nombre al archivo con las líneas.
-    registro: usize,
-    archivos: Vec<Resumen>,
+    pub(super) registro: usize,
+    pub(super) archivos: Vec<Resumen>,
     /// Salió del registro de Claude, que no detalla lo que cambió un comando.
     #[serde(default)]
     pub(super) recuperado: bool,
 }
 #[derive(Deserialize, Serialize)]
-struct Detalle {
-    diff: String,
-    parcial: bool,
-    protegido: bool,
+pub(super) struct Detalle {
+    pub(super) diff: String,
+    pub(super) parcial: bool,
+    pub(super) protegido: bool,
 }
 #[derive(Deserialize)]
 pub(super) struct Solicitud {
@@ -180,6 +183,7 @@ pub(super) fn guardar(
             ruta,
             nuevo: c.nuevo,
             borrado: c.borrado,
+            deshecho: false,
             mas: c.lineas.map(|l| l.0),
             menos: c.lineas.map(|l| l.1),
         });
@@ -209,8 +213,9 @@ pub(super) fn obtener(c: &Contexto, t: Solicitud) -> Result<Value, Error> {
     {
         return Err(error("Cambios no disponibles en esta conversación"));
     }
-    let archivo = adjuntas::carpeta_de(&path).join(format!("cambios-{}.json", t.registro));
-    let detalles: Vec<Detalle> =
-        serde_json::from_slice(&fs::read(archivo).map_err(error)?).map_err(error)?;
-    Ok(json!(detalles))
+    Ok(json!(detalles(&path, t.registro)?))
+}
+pub(super) fn detalles(chat: &Path, registro: usize) -> Result<Vec<Detalle>, Error> {
+    let archivo = adjuntas::carpeta_de(chat).join(format!("cambios-{registro}.json"));
+    serde_json::from_slice(&fs::read(archivo).map_err(error)?).map_err(error)
 }
